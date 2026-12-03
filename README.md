@@ -2,7 +2,7 @@
 
 A tiny, calm browser game shelf — short games you can play in a few minutes, no download, no account. Live at https://musabbirrahman.github.io/little-pause-arcade/
 
-Four games are on the shelf now: **Pocket Fishing**, **Pocket Astronomy** (a learning game about real space), **The Last Postman** (a five-day story game), and **Cloud Catch**, a tiny working example.
+Seven games are on the shelf now: **Hearthward** (our flagship tactical grid deckbuilder roguelike), **The Rainy Teahouse**, **Pocket Fishing**, **Pocket Astronomy** (a learning game about real space), **The Last Postman** (a five-day story game), **Pocket Lighthouse**, and **Cloud Catch**, a tiny working example.
 
 A lightweight, static game shelf that works on GitHub Pages. The homepage is a single `index.html`; games can stay as their own HTML files in folders.
 
@@ -22,7 +22,7 @@ Use a relative path for `url` so the game works on the published site. The playe
 
 ## Categories and appearance
 
-Categories are collected from the games you list, so add any category name you like. Games can use `scene:'pond'` (default), `'cloud'`, `'space'` or `'dusk'` to pick the card's thumbnail artwork. Each card uses its `emoji`, `color`, and `duration` values. The page is responsive and has search, category filters, a game player overlay, and a share button.
+Categories are collected from the games you list, so add any category name you like. Games can use `scene:'pond'` (default), `'hearthward'`, `'teahouse'`, `'lighthouse'`, `'cloud'`, `'space'` or `'dusk'` to pick the card's thumbnail artwork. Each card uses its `emoji`, `color`, and `duration` values. The page is responsive and has search, category filters, a game player overlay, and a share button.
 
 The page loads its display fonts from Google Fonts; system fonts are used if those fonts are unavailable. Games themselves can be self-contained or load their own assets. The homepage includes optional creek, birdsong, soft rain, breeze, and cricket soundscapes; visitors choose one and turn it on themselves. The footer links to Musabbir Rahman's GitHub and LinkedIn profiles.
 
