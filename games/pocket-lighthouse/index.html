@@ -1,0 +1,1845 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0c1824">
+<title>Pocket Lighthouse</title>
+<style>
+:root{
+  --bg:#0c1824;
+  --panel:rgba(15,28,42,.92);
+  --panel-solid:#122234;
+  --line:rgba(242,226,184,.2);
+  --ink:#f5efe2;
+  --mute:#9db1c2;
+  --amber:#f3b552;
+  --amber-soft:#ffd98e;
+  --sage:#8cc4a2;
+  --serif:Georgia,"Times New Roman",serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{
+  margin:0;width:100%;height:100%;overflow:hidden;
+  background:var(--bg);color:var(--ink);font-family:var(--sans);
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none;overscroll-behavior:none;
+}
+canvas#sea{
+  position:fixed;inset:0;width:100%;height:100%;display:block;
+  touch-action:none;cursor:crosshair;
+}
+button{
+  font:inherit;color:inherit;cursor:pointer;border:0;
+  touch-action:manipulation;
+}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+/* Top HUD */
+#hud{
+  position:fixed;
+  top:calc(8px + env(safe-area-inset-top,0px));
+  left:10px;right:10px;
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  pointer-events:none;z-index:5;
+}
+.hud-left{display:flex;align-items:center;gap:6px;min-width:0}
+.hud-right{display:flex;align-items:center;gap:6px;pointer-events:auto;flex:none}
+.chip{
+  background:rgba(12,24,36,.78);
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:6px 10px;
+  backdrop-filter:blur(6px);
+  box-shadow:0 6px 18px rgba(0,0,0,.28);
+  font-size:13px;font-weight:700;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.clock-chip{
+  display:flex;flex-direction:column;gap:4px;min-width:106px;
+}
+.clock-row{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px}
+.clock-bar{
+  height:3px;width:100%;border-radius:99px;
+  background:rgba(255,255,255,.12);overflow:hidden;
+}
+.clock-fill{
+  height:100%;width:0%;border-radius:99px;
+  background:linear-gradient(90deg,#7da8d6,var(--amber));
+  transition:width .25s linear;
+}
+.harbor-chip{
+  display:flex;align-items:center;gap:5px;
+  padding:8px 11px;font-size:13px;
+}
+.icon-btn{
+  min-width:40px;min-height:40px;height:40px;padding:0 10px;
+  border-radius:12px;
+  background:rgba(12,24,36,.8);
+  border:1px solid var(--line);
+  backdrop-filter:blur(6px);
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:16px;box-shadow:0 6px 18px rgba(0,0,0,.28);
+  transition:transform .12s,background .15s,border-color .15s;
+}
+.icon-btn:hover{background:rgba(25,44,64,.9);border-color:rgba(243,181,82,.45)}
+.icon-btn:active{transform:scale(.94)}
+
+/* Toast Banner */
+#toast{
+  position:fixed;
+  top:calc(62px + env(safe-area-inset-top,0px));
+  left:50%;transform:translateX(-50%) translateY(-6px);
+  max-width:min(360px,calc(100vw - 24px));
+  padding:8px 14px;border-radius:999px;
+  background:rgba(14,27,40,.88);
+  border:1px solid rgba(243,181,82,.35);
+  color:var(--ink);font-size:12.5px;font-weight:600;
+  text-align:center;line-height:1.35;
+  box-shadow:0 8px 24px rgba(0,0,0,.35);
+  opacity:0;pointer-events:none;z-index:6;
+  transition:opacity .28s,transform .28s;
+}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Bottom Dock */
+#dock{
+  position:fixed;
+  bottom:calc(10px + env(safe-area-inset-bottom,0px));
+  left:50%;transform:translateX(-50%);
+  width:min(380px,calc(100vw - 20px));
+  display:flex;gap:8px;z-index:5;pointer-events:none;
+}
+.dock-btn{
+  flex:1;min-height:48px;padding:8px 12px;border-radius:16px;
+  background:rgba(14,28,42,.86);
+  border:1px solid rgba(242,226,184,.26);
+  backdrop-filter:blur(8px);
+  box-shadow:0 8px 24px rgba(0,0,0,.35);
+  pointer-events:auto;
+  position:relative;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  transition:transform .12s,border-color .2s,background .2s;
+}
+.dock-btn:active{transform:scale(.96)}
+.dock-btn:hover{border-color:rgba(243,181,82,.55);background:rgba(20,38,56,.92)}
+.dock-main{
+  position:relative;z-index:2;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  font-size:13.5px;font-weight:700;color:var(--ink);
+}
+.dock-sub{
+  position:relative;z-index:2;width:100%;max-width:130px;
+  display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mute);
+  font-variant-numeric:tabular-nums;
+}
+.meter{
+  flex:1;height:5px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;
+}
+.meter-fill{
+  height:100%;width:100%;border-radius:99px;
+  background:linear-gradient(90deg,#e07b39,var(--amber));
+  transition:width .15s linear;
+}
+.cd-fill{
+  position:absolute;inset:0;width:0%;
+  background:rgba(243,181,82,.14);pointer-events:none;z-index:1;
+}
+.dock-btn.cooling{opacity:.78}
+.dock-btn.low-oil{
+  border-color:rgba(243,181,82,.85);
+  animation:amberPulse 1.4s ease-in-out infinite;
+}
+@keyframes amberPulse{
+  0%,100%{box-shadow:0 8px 24px rgba(0,0,0,.35),0 0 0 0 rgba(243,181,82,.35)}
+  50%{box-shadow:0 8px 24px rgba(0,0,0,.35),0 0 0 6px rgba(243,181,82,0)}
+}
+
+/* Overlays */
+.overlay{
+  position:fixed;inset:0;z-index:20;
+  display:none;align-items:center;justify-content:center;
+  padding:14px;
+  background:rgba(7,15,23,.56);
+  backdrop-filter:blur(5px);
+}
+.overlay.open{display:flex}
+.modal{
+  width:min(420px,calc(100vw - 24px));
+  max-height:86dvh;overflow-y:auto;
+  background:linear-gradient(180deg,rgba(20,37,54,.96),rgba(12,24,36,.97));
+  border:1px solid rgba(243,181,82,.28);
+  border-radius:22px;padding:22px 20px 20px;
+  box-shadow:0 24px 64px rgba(0,0,0,.6);
+  animation:popIn .26s cubic-bezier(.2,.9,.3,1.1);
+}
+@keyframes popIn{
+  from{opacity:0;transform:translateY(12px) scale(.97)}
+  to{opacity:1;transform:none}
+}
+.modal-eyebrow{
+  font-size:10.5px;font-weight:800;letter-spacing:1.6px;
+  text-transform:uppercase;color:var(--amber);margin-bottom:6px;
+  text-align:center;
+}
+.modal h1,.modal h2{
+  font-family:var(--serif);font-weight:600;
+  margin:0 0 8px;text-align:center;color:var(--ink);
+  letter-spacing:-.01em;
+}
+.modal h1{font-size:29px}
+.modal h2{font-size:24px}
+.modal-desc{
+  margin:0 0 16px;text-align:center;
+  font-size:13.5px;line-height:1.55;color:#cedbe6;
+}
+.tips{
+  display:flex;flex-direction:column;gap:8px;margin-bottom:18px;
+}
+.tip{
+  display:flex;align-items:center;gap:10px;
+  padding:9px 11px;border-radius:12px;
+  background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.08);
+  font-size:12.5px;line-height:1.4;color:#dce6ef;
+}
+.tip-ico{
+  width:30px;height:30px;flex:none;border-radius:9px;
+  background:rgba(243,181,82,.14);
+  display:grid;place-items:center;font-size:16px;
+}
+.primary-btn{
+  width:100%;min-height:48px;padding:12px 18px;
+  border-radius:14px;
+  background:linear-gradient(180deg,#f7c36a,#df9836);
+  color:#241605;font-size:15px;font-weight:800;
+  box-shadow:0 8px 24px rgba(223,152,54,.32);
+  transition:transform .12s,filter .15s;
+}
+.primary-btn:hover{filter:brightness(1.06)}
+.primary-btn:active{transform:scale(.97)}
+.secondary-btn{
+  width:100%;min-height:44px;padding:10px 16px;
+  border-radius:13px;
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.16);
+  color:var(--ink);font-size:13.5px;font-weight:700;
+  margin-top:8px;
+}
+.secondary-btn:hover{background:rgba(255,255,255,.13)}
+.best-line{
+  margin:12px 0 0;text-align:center;font-size:12px;color:var(--amber-soft);
+}
+
+/* Stats & Manifest */
+.stats-grid{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;
+}
+.stat-box{
+  background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:13px;padding:10px 11px;
+}
+.stat-lbl{font-size:11px;color:var(--mute);margin-bottom:3px}
+.stat-val{font-size:15px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.stat-val.calm{color:var(--sage)}
+.manifest-title{
+  font-size:11.5px;font-weight:800;letter-spacing:.9px;
+  text-transform:uppercase;color:var(--mute);margin:0 0 8px;
+}
+.manifest{
+  display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:16px;
+}
+.ship-chip{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  padding:7px 9px;border-radius:10px;
+  background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.08);
+  font-size:12px;min-width:0;
+}
+.ship-chip span:first-child{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.ship-chip.moored{
+  border-color:rgba(243,181,82,.35);
+  background:rgba(243,181,82,.09);
+}
+.ship-badge{
+  font-size:11px;font-weight:800;flex:none;
+  padding:2px 6px;border-radius:99px;
+}
+.ship-badge.ok{background:rgba(243,181,82,.22);color:var(--amber-soft)}
+.ship-badge.sea{background:rgba(157,177,194,.16);color:var(--mute)}
+
+@media (max-width:400px){
+  .modal{padding:18px 15px 16px}
+  .modal h1{font-size:25px}
+  .manifest{grid-template-columns:1fr}
+  .dock-btn{padding:7px 8px}
+  .dock-main{font-size:13px}
+}
+</style>
+</head>
+<body>
+
+<canvas id="sea" aria-label="Pocket Lighthouse bay"></canvas>
+
+<div id="hud">
+  <div class="hud-left">
+    <div class="chip clock-chip" aria-live="off">
+      <div class="clock-row">
+        <span id="clock-icon">🌙</span>
+        <span id="clock-text">9:00 PM</span>
+      </div>
+      <div class="clock-bar"><div class="clock-fill" id="clock-fill"></div></div>
+    </div>
+    <div class="chip harbor-chip" title="Boats safely moored">
+      <span>⛵</span>
+      <span id="harbor-count">0 / 8</span>
+    </div>
+  </div>
+  <div class="hud-right">
+    <button class="icon-btn" id="btn-sound" aria-label="Toggle sound" title="Toggle sound">🔇</button>
+    <button class="icon-btn" id="btn-log" aria-label="Keeper's log and pause" title="Keeper's log">📖</button>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<div id="dock">
+  <button class="dock-btn" id="btn-horn" aria-label="Sound foghorn">
+    <div class="cd-fill" id="horn-cd"></div>
+    <div class="dock-main"><span>📯</span><span>Foghorn</span></div>
+    <div class="dock-sub"><span id="horn-status">Ready to call</span></div>
+  </button>
+  <button class="dock-btn" id="btn-tend" aria-label="Tend the lamp">
+    <div class="dock-main"><span>🔥</span><span>Tend Lamp</span></div>
+    <div class="dock-sub">
+      <div class="meter"><div class="meter-fill" id="oil-fill"></div></div>
+      <span id="oil-pct">100%</span>
+    </div>
+  </button>
+</div>
+
+<!-- Title Screen -->
+<div class="overlay open" id="title-overlay" role="dialog" aria-modal="true" aria-labelledby="title-heading">
+  <div class="modal">
+    <div class="modal-eyebrow">One Foggy Night</div>
+    <h1 id="title-heading">Pocket Lighthouse</h1>
+    <p class="modal-desc">Tend the lamp through one misty night. Guide eight little boats safely past the shoals to harbor before dawn.</p>
+    <div class="tips">
+      <div class="tip"><div class="tip-ico">🔦</div><div><b>Drag or tap the sea</b> to turn the warm lighthouse beam onto boats in the mist.</div></div>
+      <div class="tip"><div class="tip-ico">📯</div><div><b>Tap Foghorn</b> to send out a call — hidden boats reply with a glowing bell ping.</div></div>
+      <div class="tip"><div class="tip-ico">🔥</div><div><b>Tap Tend Lamp</b> (or the tower) whenever the oil fades to brighten and widen the beam.</div></div>
+    </div>
+    <button class="primary-btn" id="btn-start">Light the Lamp</button>
+    <p class="best-line" id="best-line" hidden></p>
+  </div>
+</div>
+
+<!-- Keeper's Log / Pause Modal -->
+<div class="overlay" id="log-overlay" role="dialog" aria-modal="true" aria-labelledby="log-heading">
+  <div class="modal">
+    <div class="modal-eyebrow">Harbor Watch</div>
+    <h2 id="log-heading">Keeper's Log</h2>
+    <p class="modal-desc" id="log-sub">Keep the lantern warm until morning.</p>
+    <div class="manifest" id="log-manifest"></div>
+    <button class="primary-btn" id="btn-resume">Resume Watch</button>
+    <button class="secondary-btn" id="btn-restart-log">Restart Watch</button>
+  </div>
+</div>
+
+<!-- Dawn Summary Overlay -->
+<div class="overlay" id="dawn-overlay" role="dialog" aria-modal="true" aria-labelledby="dawn-heading">
+  <div class="modal">
+    <div class="modal-eyebrow" id="dawn-eyebrow">Watch Complete</div>
+    <h2 id="dawn-heading">Every Lantern Home Before Dawn</h2>
+    <p class="modal-desc" id="dawn-desc">First light spills across the quiet water. The sea settles, and the kettle is warm.</p>
+    <div class="stats-grid" id="dawn-stats"></div>
+    <div class="manifest-title">Harbor Manifest</div>
+    <div class="manifest" id="dawn-manifest"></div>
+    <button class="primary-btn" id="btn-again">Keep Another Watch</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const WORLD_W = 540;
+  const WORLD_H = 640;
+  const NIGHT_SEC = 180;
+  const LH = { x: -120, y: 165 };
+  const HARBOR_MOUTH = { x: 95, y: 162 };
+  const HARBOR_BASIN = { x: 115, y: 222 };
+  const STORAGE_KEY = 'pocketLighthouse_v1';
+
+  const ROCKS = [
+    { name: 'Seal Rock', x: -145, y: -70, r: 34, seed: 1.2 },
+    { name: 'Bell Shoal', x: 20, y: -110, r: 30, seed: 2.7 },
+    { name: 'Cormorant Reef', x: -25, y: 35, r: 28, seed: 4.1 },
+    { name: 'Gull Skerry', x: 155, y: 15, r: 32, seed: 5.5 }
+  ];
+
+  const BERTHS = [
+    { x: 64, y: 212, a: -0.35 },
+    { x: 90, y: 230, a: -0.25 },
+    { x: 120, y: 238, a: -0.1 },
+    { x: 150, y: 236, a: 0.1 },
+    { x: 176, y: 222, a: 0.3 },
+    { x: 76, y: 256, a: -0.2 },
+    { x: 114, y: 264, a: 0.0 },
+    { x: 152, y: 260, a: 0.2 }
+  ];
+
+  const BOAT_DEFS = [
+    { name: 'SS Barnacle', kind: 'Skiff', hull: '#e8dcc4', accent: '#c96f4a', at: 1, x: -210, y: -245 },
+    { name: 'Little Wren', kind: 'Sailboat', hull: '#789e89', accent: '#f3ebd8', at: 15, x: 185, y: -260 },
+    { name: 'The Salt Crumb', kind: 'Mail Boat', hull: '#b55f45', accent: '#f0d8a8', at: 32, x: -35, y: -270 },
+    { name: 'Misty Clover', kind: 'Trawler', hull: '#4e8a8c', accent: '#e5c176', at: 50, x: -250, y: -140 },
+    { name: 'Old Marigold', kind: 'Ferry', hull: '#d49a45', accent: '#f8eed9', at: 68, x: 245, y: -135 },
+    { name: 'Sea Pipit', kind: 'Sloop', hull: '#c8d6dc', accent: '#72a39e', at: 82, x: -165, y: -265 },
+    { name: 'Copper Kettle', kind: 'Tea Sloop', hull: '#c27048', accent: '#f7dfa8', at: 102, x: 235, y: -210 },
+    { name: 'Morning Star', kind: 'Clipper', hull: '#e2b857', accent: '#fff6de', at: 122, x: 55, y: -275 }
+  ];
+
+  const canvas = document.getElementById('sea');
+  const ctx = canvas.getContext('2d');
+  const fogCanvas = document.createElement('canvas');
+  const fogCtx = fogCanvas.getContext('2d');
+
+  const clockIconEl = document.getElementById('clock-icon');
+  const clockTextEl = document.getElementById('clock-text');
+  const clockFillEl = document.getElementById('clock-fill');
+  const harborCountEl = document.getElementById('harbor-count');
+  const btnSound = document.getElementById('btn-sound');
+  const btnLog = document.getElementById('btn-log');
+  const btnHorn = document.getElementById('btn-horn');
+  const hornCdEl = document.getElementById('horn-cd');
+  const hornStatusEl = document.getElementById('horn-status');
+  const btnTend = document.getElementById('btn-tend');
+  const oilFillEl = document.getElementById('oil-fill');
+  const oilPctEl = document.getElementById('oil-pct');
+  const toastEl = document.getElementById('toast');
+
+  const titleOverlay = document.getElementById('title-overlay');
+  const bestLineEl = document.getElementById('best-line');
+  const logOverlay = document.getElementById('log-overlay');
+  const logSubEl = document.getElementById('log-sub');
+  const logManifestEl = document.getElementById('log-manifest');
+  const dawnOverlay = document.getElementById('dawn-overlay');
+  const dawnEyebrowEl = document.getElementById('dawn-eyebrow');
+  const dawnHeadingEl = document.getElementById('dawn-heading');
+  const dawnDescEl = document.getElementById('dawn-desc');
+  const dawnStatsEl = document.getElementById('dawn-stats');
+  const dawnManifestEl = document.getElementById('dawn-manifest');
+
+  let viewW = 800, viewH = 600, dpr = 1;
+  let worldScale = 1, originX = 400, originY = 300;
+  let lastTs = 0;
+
+  // Game state
+  let mode = 'title'; // 'title' | 'play' | 'paused' | 'sunrise' | 'dawn'
+  let nightTime = 0;
+  let animTime = 0;
+  let sunriseTimer = 0;
+  let beamAngle = -1.1;
+  let targetBeamAngle = -1.1;
+  let oil = 1.0;
+  let flareTimer = 0;
+  let hornCooldown = 0;
+  let tendsCount = 0;
+  let bumpCount = 0;
+  let guidedCount = 0;
+  let lowOilWarned = false;
+  let emptySeaTimer = 0;
+  let nextSpawnIdx = 0;
+  let finishClockStr = '5:00 AM';
+
+  let boats = [];
+  let rings = [];
+  let sparks = [];
+  let gulls = [];
+  let pointerDown = false;
+  let activeKeys = { left: false, right: false };
+  let toastTimer = 0;
+
+  // Ambient stars, fog patches & wave shimmers
+  const stars = Array.from({ length: 42 }, (_, i) => ({
+    rx: ((i * 73) % 100) / 100,
+    ry: ((i * 41) % 72) / 100,
+    r: 0.7 + ((i * 19) % 10) * 0.11,
+    ph: i * 0.8
+  }));
+  const fogPatches = Array.from({ length: 14 }, (_, i) => ({
+    x: -290 + (i * 97) % 580,
+    y: -290 + (i * 131) % 480,
+    rx: 95 + (i % 4) * 32,
+    ry: 46 + (i % 3) * 18,
+    vx: (i % 2 === 0 ? 1 : -1) * (4 + (i % 5) * 1.4),
+    ph: i * 0.7
+  }));
+  const beamMotes = Array.from({ length: 24 }, (_, i) => ({
+    d: 0.1 + ((i * 37) % 88) / 100,
+    a: (((i * 53) % 100) / 100 - 0.5) * 1.6,
+    s: 1 + (i % 3) * 0.6,
+    ph: i * 1.3
+  }));
+
+  // Helpers
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const lerpArr = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+  const rgb = (a, al = 1) => `rgba(${Math.round(a[0])},${Math.round(a[1])},${Math.round(a[2])},${al})`;
+  const angleDiff = (a, b) => {
+    let d = ((a - b + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  };
+  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2900);
+  }
+
+  // Web Audio
+  let ac = null;
+  let soundOn = false;
+  let surfGain = null;
+  let surfRunning = false;
+
+  function ensureAudio() {
+    if (!soundOn) return null;
+    if (!ac) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      ac = new Ctx();
+    }
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    if (!surfRunning && ac) startSurf();
+    return ac;
+  }
+
+  function startSurf() {
+    if (!ac || surfRunning) return;
+    surfRunning = true;
+    const len = ac.sampleRate * 4;
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    let brown = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      brown = (brown + 0.02 * w) / 1.02;
+      data[i] = brown * 2.2;
+    }
+    const blend = Math.floor(ac.sampleRate * 0.2);
+    for (let i = 0; i < blend; i++) {
+      const j = len - blend + i;
+      const k = i / blend;
+      data[j] = data[j] * (1 - k) + data[i] * k;
+    }
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 340;
+
+    surfGain = ac.createGain();
+    surfGain.gain.value = soundOn ? 0.05 : 0;
+
+    const lfo = ac.createOscillator();
+    lfo.frequency.value = 0.12;
+    const lfoGain = ac.createGain();
+    lfoGain.gain.value = 0.025;
+    lfo.connect(lfoGain);
+    lfoGain.connect(surfGain.gain);
+
+    src.connect(lp);
+    lp.connect(surfGain);
+    surfGain.connect(ac.destination);
+    src.start();
+    lfo.start();
+  }
+
+  function updateSoundState() {
+    btnSound.textContent = soundOn ? '🔊' : '🔇';
+    if (surfGain && ac) {
+      surfGain.gain.setTargetAtTime(soundOn ? 0.05 : 0, ac.currentTime, 0.25);
+    }
+  }
+
+  function playTone(freq, dur, type = 'sine', vol = 0.06, delay = 0, endFreq = null) {
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio || !soundOn) return;
+    const now = ctxAudio.currentTime + delay;
+    const osc = ctxAudio.createOscillator();
+    const g = ctxAudio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(g);
+    g.connect(ctxAudio.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.03);
+  }
+
+  function playFoghornSound() {
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio || !soundOn) return;
+    const now = ctxAudio.currentTime;
+    [98, 146.8].forEach((f, idx) => {
+      const osc = ctxAudio.createOscillator();
+      const lp = ctxAudio.createBiquadFilter();
+      const g = ctxAudio.createGain();
+      osc.type = idx === 0 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.linearRampToValueAtTime(f * 0.965, now + 1.15);
+      lp.type = 'lowpass';
+      lp.frequency.value = 380;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(idx === 0 ? 0.045 : 0.03, now + 0.16);
+      g.gain.setValueAtTime(idx === 0 ? 0.045 : 0.03, now + 0.72);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(ctxAudio.destination);
+      osc.start(now);
+      osc.stop(now + 1.3);
+    });
+  }
+
+  function playBellPing(delay = 0.25) {
+    playTone(988, 0.38, 'sine', 0.035, delay);
+    playTone(1480, 0.28, 'sine', 0.018, delay + 0.02);
+  }
+
+  function playDockChime() {
+    playTone(523.25, 0.3, 'triangle', 0.055, 0);
+    playTone(659.25, 0.3, 'triangle', 0.055, 0.11);
+    playTone(783.99, 0.5, 'triangle', 0.06, 0.22);
+  }
+
+  function playTendSound() {
+    playTone(320, 0.32, 'sine', 0.045, 0, 560);
+    playTone(640, 0.38, 'triangle', 0.035, 0.09);
+  }
+
+  function playBumpSound() {
+    playTone(115, 0.22, 'triangle', 0.07, 0, 62);
+  }
+
+  function playDawnChord() {
+    [261.63, 329.63, 392.0, 493.88, 587.33].forEach((f, i) => {
+      playTone(f, 1.5, 'triangle', 0.04, i * 0.12);
+    });
+  }
+
+  // Sizing & Coordinates
+  function resize() {
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(viewW * dpr);
+    canvas.height = Math.round(viewH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const usableH = Math.max(240, viewH - 132);
+    const usableW = Math.max(240, viewW - 12);
+    worldScale = Math.min(usableW / WORLD_W, usableH / WORLD_H);
+    originX = viewW / 2;
+    originY = 58 + usableH / 2;
+
+    fogCanvas.width = Math.max(2, Math.round(viewW * 0.5));
+    fogCanvas.height = Math.max(2, Math.round(viewH * 0.5));
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function clientToWorld(clientX, clientY) {
+    return {
+      x: (clientX - originX) / worldScale,
+      y: (clientY - originY) / worldScale
+    };
+  }
+
+  // Storage
+  function loadBest() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    } catch {
+      return null;
+    }
+  }
+  function saveBest(guided, bumps) {
+    try {
+      const prev = loadBest();
+      const better = !prev || guided > prev.guided || (guided === prev.guided && bumps < prev.bumps);
+      if (better) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ guided, bumps }));
+      }
+    } catch {}
+  }
+  function renderBestLine() {
+    const b = loadBest();
+    if (b && typeof b.guided === 'number') {
+      bestLineEl.hidden = false;
+      bestLineEl.textContent = `Best watch: ${b.guided} / 8 boats moored · ${b.bumps} reef bump${b.bumps === 1 ? '' : 's'}`;
+    } else {
+      bestLineEl.hidden = true;
+    }
+  }
+
+  // Clock & Phases
+  function formatClock(tSec) {
+    const frac = clamp(tSec / NIGHT_SEC, 0, 1);
+    const totalMin = Math.round(frac * 480); // 8 hours: 21:00 -> 05:00
+    const hour24 = (21 + Math.floor(totalMin / 60)) % 24;
+    const min = totalMin % 60;
+    const suffix = hour24 >= 12 ? 'PM' : 'AM';
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+    return `${hour12}:${String(min).padStart(2, '0')} ${suffix}`;
+  }
+
+  function getFogDensity() {
+    const p = clamp(nightTime / NIGHT_SEC, 0, 1);
+    let base;
+    if (p < 0.45) {
+      base = lerp(0.58, 0.88, p / 0.45);
+    } else if (p < 0.82) {
+      base = lerp(0.88, 0.72, (p - 0.45) / 0.37);
+    } else {
+      base = lerp(0.72, 0.35, (p - 0.82) / 0.18);
+    }
+    if (mode === 'sunrise' || mode === 'dawn') {
+      base *= clamp(1 - sunriseTimer / 2.0, 0, 1);
+    }
+    return base;
+  }
+
+  function getDawnProgress() {
+    if (mode === 'sunrise' || mode === 'dawn') {
+      return clamp(sunriseTimer / 2.2, 0, 1);
+    }
+    const p = clamp(nightTime / NIGHT_SEC, 0, 1);
+    return p > 0.82 ? ((p - 0.82) / 0.18) * 0.38 : 0;
+  }
+
+  function getBeamParams() {
+    const flare = clamp(flareTimer / 0.9, 0, 1);
+    const range = 300 + 270 * oil + flare * 70;
+    const halfAngle = 0.13 + 0.09 * oil + flare * 0.04;
+    return { range, halfAngle };
+  }
+
+  // Watch Initialization & Boats
+  function makeBoat(def, idx) {
+    const toMouth = Math.atan2(HARBOR_MOUTH.y - def.y, HARBOR_MOUTH.x - def.x);
+    return {
+      index: idx,
+      name: def.name,
+      kind: def.kind,
+      hull: def.hull,
+      accent: def.accent,
+      at: def.at,
+      x: def.x,
+      y: def.y,
+      angle: toMouth,
+      vx: Math.cos(toMouth) * 12,
+      vy: Math.sin(toMouth) * 12,
+      state: 'waiting', // 'waiting' | 'sea' | 'entering' | 'docked'
+      spotted: false,
+      litMemory: 0,
+      glintTimer: 0,
+      bumpCooldown: 0,
+      wake: [],
+      bobPhase: idx * 1.1
+    };
+  }
+
+  function resetWatch(startPlaying) {
+    nightTime = 0;
+    sunriseTimer = 0;
+    beamAngle = -1.1;
+    targetBeamAngle = -1.1;
+    oil = 1.0;
+    flareTimer = 0;
+    hornCooldown = 0;
+    tendsCount = 0;
+    bumpCount = 0;
+    guidedCount = 0;
+    lowOilWarned = false;
+    emptySeaTimer = 0;
+    nextSpawnIdx = 0;
+    finishClockStr = '5:00 AM';
+
+    boats = BOAT_DEFS.map(makeBoat);
+    rings = [];
+    sparks = [];
+    gulls = [];
+
+    titleOverlay.classList.toggle('open', !startPlaying);
+    logOverlay.classList.remove('open');
+    dawnOverlay.classList.remove('open');
+
+    mode = startPlaying ? 'play' : 'title';
+    updateHUD();
+    if (startPlaying) {
+      showToast('Sweep the beam across the bay to spot arriving boats.');
+    }
+  }
+
+  function spawnBoat(b) {
+    b.state = 'sea';
+    b.glintTimer = 1.8;
+    const toMouth = Math.atan2(HARBOR_MOUTH.y - b.y, HARBOR_MOUTH.x - b.x);
+    b.angle = toMouth;
+    b.vx = Math.cos(toMouth) * 12;
+    b.vy = Math.sin(toMouth) * 12;
+    rings.push({ x: b.x, y: b.y, r: 4, maxR: 44, life: 1.0, color: '#9fc5d8' });
+  }
+
+  // Player Actions
+  function triggerFoghorn() {
+    if (mode !== 'play' || hornCooldown > 0) return;
+    hornCooldown = 4.0;
+    playFoghornSound();
+    rings.push({ x: LH.x, y: LH.y - 10, r: 12, maxR: 380, life: 1.35, color: '#f7e5b7', width: 2.5 });
+
+    let replies = 0;
+    boats.forEach((b) => {
+      if (b.state === 'sea') {
+        replies++;
+        b.glintTimer = 3.5;
+        const d = dist(b.x, b.y, LH.x, LH.y);
+        const delay = clamp(0.18 + d / 750, 0.18, 0.72);
+        playBellPing(delay);
+        rings.push({ x: b.x, y: b.y, r: 4, maxR: 54, life: 1.5, color: '#ffd97d', delay });
+      }
+    });
+
+    if (replies > 0) {
+      showToast(`${replies} boat${replies === 1 ? '' : 's'} answered from the fog.`);
+    } else {
+      showToast('The bay is quiet — no boats out in the mist right now.');
+    }
+  }
+
+  function tendLamp() {
+    if (mode !== 'play') return;
+    oil = 1.0;
+    flareTimer = 0.9;
+    tendsCount++;
+    lowOilWarned = false;
+    playTendSound();
+    rings.push({ x: LH.x, y: LH.y - 10, r: 10, maxR: 110, life: 0.75, color: '#ffd98e', width: 3 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + Math.random() * 0.3;
+      const spd = 28 + Math.random() * 44;
+      sparks.push({ x: LH.x, y: LH.y - 10, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life: 0.85, color: '#ffe3a3' });
+    }
+    showToast('Lamp trimmed and bright — the beam reaches far.');
+  }
+
+  // Update Simulation
+  function update(dt) {
+    animTime += dt;
+
+    // Drift fog patches continuously even on title screen
+    for (const f of fogPatches) {
+      f.x += f.vx * dt;
+      if (f.x > 330) f.x = -330;
+      if (f.x < -330) f.x = 330;
+    }
+
+    // Update rings & sparks
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i];
+      if (r.delay && r.delay > 0) {
+        r.delay -= dt;
+        continue;
+      }
+      r.life -= dt * 0.85;
+      r.r = lerp(r.r, r.maxR, clamp(dt * 3.2, 0, 1));
+      if (r.life <= 0) rings.splice(i, 1);
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vx *= 0.95;
+      s.vy *= 0.95;
+      s.life -= dt * 1.1;
+      if (s.life <= 0) sparks.splice(i, 1);
+    }
+
+    if (mode === 'title') {
+      beamAngle += 0.35 * dt;
+      targetBeamAngle = beamAngle;
+      return;
+    }
+
+    if (mode === 'paused' || mode === 'dawn') return;
+
+    if (mode === 'sunrise') {
+      sunriseTimer += dt;
+      for (const g of gulls) {
+        g.x += g.vx * dt;
+        g.y += g.vy * dt;
+      }
+      if (sunriseTimer >= 2.2) {
+        mode = 'dawn';
+        openDawnSummary();
+      }
+      return;
+    }
+
+    // mode === 'play'
+    nightTime = Math.min(NIGHT_SEC, nightTime + dt);
+    if (hornCooldown > 0) hornCooldown = Math.max(0, hornCooldown - dt);
+    if (flareTimer > 0) flareTimer = Math.max(0, flareTimer - dt);
+
+    // Keyboard fallback rotation
+    if (activeKeys.left) targetBeamAngle -= 2.3 * dt;
+    if (activeKeys.right) targetBeamAngle += 2.3 * dt;
+
+    // Smooth beam rotation
+    const diff = angleDiff(targetBeamAngle, beamAngle);
+    const maxStep = 6.5 * dt;
+    if (Math.abs(diff) <= maxStep) beamAngle = targetBeamAngle;
+    else beamAngle += Math.sign(diff) * maxStep;
+
+    // Lamp oil burn
+    oil = Math.max(0.25, oil - 0.02 * dt);
+    if (oil < 0.36 && !lowOilWarned) {
+      lowOilWarned = true;
+      showToast('The flame is dimming — tend the lamp.');
+    }
+
+    // Scheduled boat spawns + auto-advance so sea isn't empty for long
+    const atSeaCount = boats.filter((b) => b.state === 'sea' || b.state === 'entering').length;
+    if (atSeaCount === 0 && nextSpawnIdx < boats.length) {
+      emptySeaTimer += dt;
+    } else {
+      emptySeaTimer = 0;
+    }
+
+    while (nextSpawnIdx < boats.length) {
+      const b = boats[nextSpawnIdx];
+      if (nightTime >= b.at || emptySeaTimer >= 2.4) {
+        spawnBoat(b);
+        nextSpawnIdx++;
+        emptySeaTimer = 0;
+      } else {
+        break;
+      }
+    }
+
+    // Update boats
+    const { range, halfAngle } = getBeamParams();
+    for (const b of boats) {
+      if (b.state === 'waiting') continue;
+      if (b.glintTimer > 0) b.glintTimer = Math.max(0, b.glintTimer - dt);
+      if (b.bumpCooldown > 0) b.bumpCooldown = Math.max(0, b.bumpCooldown - dt);
+
+      if (b.state === 'docked') {
+        continue;
+      }
+
+      if (b.state === 'entering') {
+        const berth = BERTHS[b.index];
+        const dx = berth.x - b.x;
+        const dy = berth.y - b.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 3.5) {
+          b.x = berth.x;
+          b.y = berth.y;
+          b.angle = berth.a;
+          b.state = 'docked';
+          guidedCount++;
+          playDockChime();
+          rings.push({ x: b.x, y: b.y, r: 4, maxR: 36, life: 1.0, color: '#f3b552' });
+          showToast(`${b.name} moored safely (${guidedCount} / 8).`);
+          if (guidedCount === boats.length) {
+            finishClockStr = formatClock(nightTime);
+            beginSunrise();
+            return;
+          }
+        } else {
+          const spd = clamp(d * 1.4, 16, 44);
+          const dir = Math.atan2(dy, dx);
+          b.angle += angleDiff(dir, b.angle) * clamp(dt * 5, 0, 1);
+          b.x += (dx / d) * spd * dt;
+          b.y += (dy / d) * spd * dt;
+        }
+        recordWake(b, dt);
+        continue;
+      }
+
+      // b.state === 'sea'
+      const dLH = dist(b.x, b.y, LH.x, LH.y);
+      const aLH = Math.atan2(b.y - LH.y, b.x - LH.x);
+      const inBeam = dLH <= range && Math.abs(angleDiff(aLH, beamAngle)) <= halfAngle + 0.045;
+
+      if (inBeam) {
+        if (!b.spotted) {
+          b.spotted = true;
+          playBellPing(0);
+          showToast(`Spotted ${b.name} in the fog.`);
+        }
+        b.litMemory = 2.6;
+      } else {
+        b.litMemory = Math.max(0, b.litMemory - dt);
+      }
+
+      const guidance = inBeam ? 1 : clamp(b.litMemory / 2.6, 0, 0.75);
+      const targetSpeed = lerp(12, 52, guidance);
+
+      // Base vector toward harbor mouth
+      const hx = HARBOR_MOUTH.x - b.x;
+      const hy = HARBOR_MOUTH.y - b.y;
+      const hd = Math.hypot(hx, hy) || 1;
+      let steerX = hx / hd;
+      let steerY = hy / hd;
+
+      // Keep inside navigable bay
+      if (b.x < -250) steerX += (-250 - b.x) * 0.04;
+      if (b.x > 250) steerX -= (b.x - 250) * 0.04;
+      if (b.y < -280) steerY += (-280 - b.y) * 0.04;
+      if (b.y > 200) steerY -= (b.y - 200) * 0.03;
+
+      // Subtle pull toward beam centerline when actively lit so sweeping coaxes around rocks
+      if (inBeam) {
+        const beamPtX = LH.x + Math.cos(beamAngle) * dLH;
+        const beamPtY = LH.y + Math.sin(beamAngle) * dLH;
+        const bx = beamPtX - b.x;
+        const by = beamPtY - b.y;
+        const bd = Math.hypot(bx, by);
+        if (bd > 8) {
+          steerX += (bx / bd) * 0.25;
+          steerY += (by / bd) * 0.25;
+        }
+      }
+
+      // Smooth rock-avoidance tangent steering when guided
+      if (guidance > 0.15) {
+        for (const rk of ROCKS) {
+          const rx = b.x - rk.x;
+          const ry = b.y - rk.y;
+          const rd = Math.hypot(rx, ry) || 1;
+          const safeR = rk.r + 56;
+          if (rd < safeR) {
+            const nx = rx / rd;
+            const ny = ry / rd;
+            // Two tangents around rock
+            const t1x = -ny, t1y = nx;
+            const t2x = ny, t2y = -nx;
+            const dot1 = t1x * (hx / hd) + t1y * (hy / hd);
+            const dot2 = t2x * (hx / hd) + t2y * (hy / hd);
+            const tx = dot1 >= dot2 ? t1x : t2x;
+            const ty = dot1 >= dot2 ? t1y : t2y;
+            const w = clamp((safeR - rd) / safeR, 0, 1) * (1.2 + guidance * 1.1);
+            steerX += (tx * 1.15 + nx * 0.65) * w;
+            steerY += (ty * 1.15 + ny * 0.65) * w;
+          }
+        }
+        // Avoid lighthouse headland rock
+        const lx = b.x - LH.x;
+        const ly = b.y - LH.y;
+        const ld = Math.hypot(lx, ly) || 1;
+        const safeLH = 68;
+        if (ld < safeLH) {
+          const w = clamp((safeLH - ld) / safeLH, 0, 1) * 1.6;
+          steerX += (lx / ld) * w;
+          steerY += (ly / ld) * w;
+        }
+      }
+
+      const desiredAngle = Math.atan2(steerY, steerX);
+      b.angle += angleDiff(desiredAngle, b.angle) * clamp(dt * lerp(1.1, 3.6, guidance), 0, 1);
+
+      const curSpeed = Math.hypot(b.vx, b.vy);
+      const nextSpeed = lerp(curSpeed, targetSpeed, clamp(dt * 2.5, 0, 1));
+      b.vx = Math.cos(b.angle) * nextSpeed;
+      b.vy = Math.sin(b.angle) * nextSpeed;
+
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      // Cozy gentle reef bump check (never sinks!)
+      for (const rk of ROCKS) {
+        const dx = b.x - rk.x;
+        const dy = b.y - rk.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const minR = rk.r + 11;
+        if (d < minR) {
+          const nx = dx / d;
+          const ny = dy / d;
+          b.x = rk.x + nx * (minR + 2);
+          b.y = rk.y + ny * (minR + 2);
+          b.vx = nx * 24;
+          b.vy = ny * 24;
+          b.angle = Math.atan2(ny, nx);
+          if (b.bumpCooldown <= 0) {
+            b.bumpCooldown = 1.8;
+            b.glintTimer = 2.4;
+            bumpCount++;
+            playBumpSound();
+            playBellPing(0.08);
+            rings.push({ x: b.x, y: b.y, r: 4, maxR: 48, life: 1.3, color: '#ffae5c' });
+            for (let k = 0; k < 7; k++) {
+              const pa = Math.atan2(ny, nx) + (Math.random() - 0.5) * 1.6;
+              sparks.push({ x: b.x, y: b.y, vx: Math.cos(pa) * 32, vy: Math.sin(pa) * 32, life: 0.7, color: '#d7eef9' });
+            }
+            showToast(`${b.name} grazed ${rk.name}! Sweep the beam to steer clear.`);
+          }
+        }
+      }
+
+      // Lighthouse headland gentle bounce
+      {
+        const dx = b.x - LH.x;
+        const dy = b.y - LH.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const minLH = 48;
+        if (d < minLH) {
+          const nx = dx / d;
+          const ny = dy / d;
+          b.x = LH.x + nx * (minLH + 2);
+          b.y = LH.y + ny * (minLH + 2);
+          b.angle = Math.atan2(ny, nx);
+        }
+      }
+
+      // Harbor entrance transition
+      const dMouth = dist(b.x, b.y, HARBOR_MOUTH.x, HARBOR_MOUTH.y);
+      if (dMouth < 46 && (guidance > 0.05 || dMouth < 30)) {
+        b.state = 'entering';
+      }
+
+      recordWake(b, dt);
+    }
+
+    // Time ran out -> dawn breaks
+    if (nightTime >= NIGHT_SEC) {
+      finishClockStr = '5:00 AM';
+      beginSunrise();
+    }
+
+    updateHUD();
+  }
+
+  function recordWake(b, dt) {
+    b._wakeT = (b._wakeT || 0) + dt;
+    if (b._wakeT >= 0.14) {
+      b._wakeT = 0;
+      b.wake.push({ x: b.x, y: b.y, a: b.angle, life: 1.0 });
+      if (b.wake.length > 14) b.wake.shift();
+    }
+    for (const w of b.wake) w.life -= dt * 0.55;
+  }
+
+  function beginSunrise() {
+    mode = 'sunrise';
+    sunriseTimer = 0;
+    playDawnChord();
+    gulls = Array.from({ length: 5 }, (_, i) => ({
+      x: -260 - i * 48,
+      y: -140 + i * 34,
+      vx: 46 + (i % 3) * 10,
+      vy: -6 + (i % 2) * 5,
+      ph: i * 1.4
+    }));
+    updateHUD();
+  }
+
+  function openDawnSummary() {
+    saveBest(guidedCount, bumpCount);
+    const allHome = guidedCount === boats.length;
+    dawnEyebrowEl.textContent = allHome ? 'All Lanterns Home' : 'Watch Complete';
+    dawnHeadingEl.textContent = allHome ? 'Every Lantern Home Before Dawn' : 'Dawn Breaks Over the Bay';
+    dawnDescEl.textContent = allHome
+      ? 'All eight vessels rest quietly along the pier. The morning mist lifts, and the kettle is warm.'
+      : 'First light spills over the breakwater. A quiet watch comes to a gentle close.';
+
+    const calmBadge = bumpCount === 0 ? '0 · Calm Waters' : String(bumpCount);
+    dawnStatsEl.innerHTML = `
+      <div class="stat-box"><div class="stat-lbl">Boats Guided</div><div class="stat-val">${guidedCount} / ${boats.length}</div></div>
+      <div class="stat-box"><div class="stat-lbl">${allHome ? 'Finished At' : 'Dawn Reached'}</div><div class="stat-val">${finishClockStr}</div></div>
+      <div class="stat-box"><div class="stat-lbl">Reef Bumps</div><div class="stat-val ${bumpCount === 0 ? 'calm' : ''}">${calmBadge}</div></div>
+      <div class="stat-box"><div class="stat-lbl">Lamp Tended</div><div class="stat-val">${tendsCount} time${tendsCount === 1 ? '' : 's'}</div></div>
+    `;
+
+    dawnManifestEl.innerHTML = boats.map((b) => {
+      const ok = b.state === 'docked';
+      return `<div class="ship-chip ${ok ? 'moored' : ''}">
+        <span>${b.name}</span>
+        <span class="ship-badge ${ok ? 'ok' : 'sea'}">${ok ? '✓ Moored' : '~ At sea'}</span>
+      </div>`;
+    }).join('');
+
+    dawnOverlay.classList.add('open');
+  }
+
+  function updateHUD() {
+    const pct = clamp((nightTime / NIGHT_SEC) * 100, 0, 100);
+    const dawnFrac = getDawnProgress();
+    clockIconEl.textContent = dawnFrac > 0.35 ? '🌅' : '🌙';
+    clockTextEl.textContent = formatClock(nightTime);
+    clockFillEl.style.width = `${pct.toFixed(1)}%`;
+    harborCountEl.textContent = `${guidedCount} / ${boats.length}`;
+
+    const oilPct = Math.round(oil * 100);
+    oilFillEl.style.width = `${oilPct}%`;
+    oilPctEl.textContent = `${oilPct}%`;
+    btnTend.classList.toggle('low-oil', oil < 0.45 && mode === 'play');
+
+    if (hornCooldown > 0) {
+      btnHorn.classList.add('cooling');
+      hornCdEl.style.width = `${((hornCooldown / 4.0) * 100).toFixed(1)}%`;
+      hornStatusEl.textContent = `Ready in ${Math.ceil(hornCooldown)}s`;
+    } else {
+      btnHorn.classList.remove('cooling');
+      hornCdEl.style.width = '0%';
+      hornStatusEl.textContent = 'Ready to call';
+    }
+  }
+
+  // Rendering
+  function render() {
+    const dawn = getDawnProgress();
+    const p = clamp(nightTime / NIGHT_SEC, 0, 1);
+
+    // 1. Sea Gradient across full canvas
+    const topNight = p < 0.5 ? lerpArr([16, 36, 56], [10, 22, 36], p * 2) : lerpArr([10, 22, 36], [24, 42, 64], (p - 0.5) * 2);
+    const botNight = p < 0.5 ? lerpArr([10, 24, 38], [8, 17, 29], p * 2) : lerpArr([8, 17, 29], [16, 31, 46], (p - 0.5) * 2);
+    const topCol = lerpArr(topNight, [218, 152, 118], dawn);
+    const midCol = lerpArr(lerpArr(topNight, botNight, 0.5), [78, 118, 138], dawn);
+    const botCol = lerpArr(botNight, [28, 56, 76], dawn);
+
+    const seaGrad = ctx.createLinearGradient(0, 0, 0, viewH);
+    seaGrad.addColorStop(0, rgb(topCol));
+    seaGrad.addColorStop(0.55, rgb(midCol));
+    seaGrad.addColorStop(1, rgb(botCol));
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Subtle dawn horizon reflection
+    if (dawn > 0.02) {
+      const sg = ctx.createRadialGradient(viewW * 0.5, viewH * 0.05, 10, viewW * 0.5, viewH * 0.05, viewW * 0.65);
+      sg.addColorStop(0, `rgba(255, 212, 148, ${0.42 * dawn})`);
+      sg.addColorStop(1, 'rgba(255, 190, 120, 0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
+
+    // Water-reflected stars
+    const starAlpha = clamp((1 - dawn * 1.4) * 0.42, 0, 0.42);
+    if (starAlpha > 0.02) {
+      for (const s of stars) {
+        const tw = 0.45 + 0.55 * Math.sin(animTime * 1.7 + s.ph);
+        ctx.fillStyle = `rgba(235, 242, 255, ${starAlpha * tw})`;
+        ctx.beginPath();
+        ctx.arc(s.rx * viewW, s.ry * viewH, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // World Transform
+    ctx.save();
+    ctx.translate(originX, originY);
+    ctx.scale(worldScale, worldScale);
+
+    // Subtle sea ripples
+    ctx.strokeStyle = `rgba(185, 220, 238, ${lerp(0.06, 0.13, dawn)})`;
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 20; i++) {
+      const wy = -260 + i * 26;
+      const wx = ((i * 113 + animTime * (7 + (i % 3) * 3)) % 560) - 280;
+      const len = 18 + (i % 4) * 9;
+      ctx.beginPath();
+      ctx.moveTo(wx - len, wy);
+      ctx.quadraticCurveTo(wx, wy - 2.2, wx + len, wy);
+      ctx.stroke();
+    }
+
+    // 2. Shoals & Coastline
+    drawShoals(dawn);
+    drawCoastAndHarbor(dawn);
+
+    // 3. Boats & Wakes (under fog so unlit boats hide naturally)
+    for (const b of boats) {
+      if (b.state !== 'waiting') drawBoat(b);
+    }
+
+    ctx.restore();
+
+    // 4. Offscreen Volumetric Fog Layer
+    const fogDensity = getFogDensity();
+    const { range, halfAngle } = getBeamParams();
+    if (fogDensity > 0.02) {
+      drawFogLayer(fogDensity, range, halfAngle);
+    }
+
+    // 5. Warm Golden Beam Overlay + Motes + Above-Fog Signals & Lighthouse Tower
+    ctx.save();
+    ctx.translate(originX, originY);
+    ctx.scale(worldScale, worldScale);
+
+    drawBeamOverlay(range, halfAngle, dawn);
+    drawAboveFogSignals();
+    drawLighthouseTower(dawn);
+    drawDawnGulls(dawn);
+
+    ctx.restore();
+  }
+
+  function drawShoals(dawn) {
+    for (const rk of ROCKS) {
+      // Animated white surf ring
+      const pulse = Math.sin(animTime * 1.9 + rk.seed);
+      ctx.strokeStyle = `rgba(218, 238, 248, ${0.22 + 0.08 * pulse})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(rk.x, rk.y, rk.r + 5 + pulse * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Organic multi-lobed dark slate polygon
+      ctx.fillStyle = rgb(lerpArr([34, 49, 62], [68, 76, 86], dawn));
+      ctx.beginPath();
+      const lobes = 10;
+      for (let i = 0; i <= lobes; i++) {
+        const a = (i / lobes) * Math.PI * 2;
+        const rad = rk.r * (0.86 + 0.16 * Math.sin(a * 3 + rk.seed) + 0.08 * Math.cos(a * 5 - rk.seed));
+        const px = rk.x + Math.cos(a) * rad;
+        const py = rk.y + Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // Inner highlight ridge
+      ctx.fillStyle = rgb(lerpArr([52, 70, 84], [98, 104, 110], dawn));
+      ctx.beginPath();
+      ctx.ellipse(rk.x - rk.r * 0.14, rk.y - rk.r * 0.14, rk.r * 0.48, rk.r * 0.34, rk.seed, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawCoastAndHarbor(dawn) {
+    // Cozy Harbor Basin Glow
+    const hbGrad = ctx.createRadialGradient(HARBOR_BASIN.x, HARBOR_BASIN.y, 12, HARBOR_BASIN.x, HARBOR_BASIN.y, 105);
+    hbGrad.addColorStop(0, 'rgba(255, 200, 112, 0.24)');
+    hbGrad.addColorStop(1, 'rgba(255, 200, 112, 0)');
+    ctx.fillStyle = hbGrad;
+    ctx.beginPath();
+    ctx.arc(HARBOR_BASIN.x, HARBOR_BASIN.y, 105, 0, Math.PI * 2);
+    ctx.fill();
+
+    // West Headland (Lighthouse Point)
+    ctx.fillStyle = rgb(lerpArr([28, 46, 48], [58, 82, 68], dawn));
+    ctx.beginPath();
+    ctx.moveTo(-360, 380);
+    ctx.lineTo(-360, 210);
+    ctx.quadraticCurveTo(-220, 185, -160, 165);
+    ctx.arc(LH.x, LH.y, 44, Math.PI, 0.18, false);
+    ctx.quadraticCurveTo(-55, 225, -25, 300);
+    ctx.lineTo(-25, 380);
+    ctx.closePath();
+    ctx.fill();
+
+    // East Harbor Shoreline
+    ctx.fillStyle = rgb(lerpArr([26, 44, 46], [56, 78, 66], dawn));
+    ctx.beginPath();
+    ctx.moveTo(20, 380);
+    ctx.lineTo(20, 286);
+    ctx.quadraticCurveTo(95, 294, 175, 276);
+    ctx.quadraticCurveTo(235, 245, 246, 175);
+    ctx.quadraticCurveTo(280, 160, 360, 170);
+    ctx.lineTo(360, 380);
+    ctx.closePath();
+    ctx.fill();
+
+    // Curved Stone Breakwaters framing HARBOR_MOUTH (95, 162)
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = rgb(lerpArr([58, 70, 80], [98, 104, 108], dawn));
+    ctx.lineWidth = 13;
+    // Left breakwater arm
+    ctx.beginPath();
+    ctx.moveTo(20, 275);
+    ctx.quadraticCurveTo(24, 198, 56, 168);
+    ctx.stroke();
+    // Right breakwater arm
+    ctx.beginPath();
+    ctx.moveTo(230, 200);
+    ctx.quadraticCurveTo(188, 164, 136, 162);
+    ctx.stroke();
+
+    // Wooden Pier inside harbor basin
+    ctx.fillStyle = '#6c4d36';
+    ctx.fillRect(62, 232, 118, 8);
+    ctx.fillStyle = '#533927';
+    for (let px = 66; px <= 174; px += 18) {
+      ctx.fillRect(px, 229, 4, 14);
+    }
+
+    // 3 Warm-lit Harbor Cottages
+    const cottages = [
+      { x: 96, y: 295, w: 22, h: 15, roof: '#8f4b3c' },
+      { x: 146, y: 290, w: 24, h: 16, roof: '#765848' },
+      { x: 204, y: 262, w: 20, h: 14, roof: '#93523f' }
+    ];
+    for (const c of cottages) {
+      ctx.fillStyle = '#dfd4bf';
+      ctx.fillRect(c.x - c.w / 2, c.y - c.h / 2, c.w, c.h);
+      ctx.fillStyle = c.roof;
+      ctx.fillRect(c.x - c.w / 2 - 2, c.y - c.h / 2 - 4, c.w + 4, 7);
+      // Warm glowing windows
+      ctx.fillStyle = '#ffd57a';
+      ctx.fillRect(c.x - 5, c.y - 1, 4, 4);
+      ctx.fillRect(c.x + 2, c.y - 1, 4, 4);
+    }
+
+    // Harbor entrance buoys (port green & starboard amber)
+    const bob1 = Math.sin(animTime * 2.4) * 1.5;
+    const bob2 = Math.cos(animTime * 2.2) * 1.5;
+    drawBuoy(58, 168 + bob1, '#79d69c');
+    drawBuoy(133, 162 + bob2, '#f5ba58');
+  }
+
+  function drawBuoy(x, y, col) {
+    const g = ctx.createRadialGradient(x, y, 1, x, y, 16);
+    g.addColorStop(0, col + '99');
+    g.addColorStop(1, col + '00');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawBoat(b) {
+    // Wake trail
+    for (const w of b.wake) {
+      if (w.life <= 0) continue;
+      ctx.fillStyle = `rgba(210, 236, 248, ${w.life * 0.22})`;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, 2.2 + (1 - w.life) * 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const bob = b.state === 'docked' ? Math.sin(animTime * 1.8 + b.bobPhase) * 1.2 : 0;
+    ctx.save();
+    ctx.translate(b.x, b.y + bob);
+    ctx.rotate(b.angle);
+
+    // Warm bow lantern glow
+    const lg = ctx.createRadialGradient(8, 0, 1, 8, 0, 18);
+    lg.addColorStop(0, 'rgba(255, 224, 140, 0.72)');
+    lg.addColorStop(1, 'rgba(255, 224, 140, 0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(8, 0, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hull
+    ctx.fillStyle = b.hull;
+    ctx.beginPath();
+    ctx.moveTo(13, 0);
+    ctx.quadraticCurveTo(5, 6.2, -9, 5);
+    ctx.lineTo(-11, 0);
+    ctx.lineTo(-9, -5);
+    ctx.quadraticCurveTo(5, -6.2, 13, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cabin / Sail accent
+    ctx.fillStyle = b.accent;
+    ctx.beginPath();
+    ctx.roundRect(-5, -3.1, 8, 6.2, 2);
+    ctx.fill();
+
+    // Tiny bow lantern dot
+    ctx.fillStyle = '#ffe59c';
+    ctx.beginPath();
+    ctx.arc(8.5, 0, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawFogLayer(fogDensity, range, halfAngle) {
+    const fw = fogCanvas.width;
+    const fh = fogCanvas.height;
+    const sx = fw / viewW;
+    const sy = fh / viewH;
+
+    fogCtx.save();
+    fogCtx.globalCompositeOperation = 'source-over';
+    fogCtx.clearRect(0, 0, fw, fh);
+
+    // Base misty slate-blue veil
+    fogCtx.fillStyle = `rgba(18, 34, 49, ${fogDensity})`;
+    fogCtx.fillRect(0, 0, fw, fh);
+
+    // Drifting translucent fog puffs in world space
+    fogCtx.save();
+    fogCtx.translate(originX * sx, originY * sy);
+    fogCtx.scale(worldScale * sx, worldScale * sy);
+    for (const f of fogPatches) {
+      const a = (0.12 + 0.06 * Math.sin(animTime * 0.4 + f.ph)) * fogDensity;
+      const g = fogCtx.createRadialGradient(f.x, f.y, 10, f.x, f.y, f.rx);
+      g.addColorStop(0, `rgba(145, 175, 198, ${a})`);
+      g.addColorStop(1, 'rgba(145, 175, 198, 0)');
+      fogCtx.fillStyle = g;
+      fogCtx.beginPath();
+      fogCtx.ellipse(f.x, f.y, f.rx, f.ry, 0, 0, Math.PI * 2);
+      fogCtx.fill();
+    }
+
+    // Carve out clearings using destination-out
+    fogCtx.globalCompositeOperation = 'destination-out';
+
+    // 1. Lighthouse headland clearing
+    const lhClear = fogCtx.createRadialGradient(LH.x, LH.y, 8, LH.x, LH.y, 76);
+    lhClear.addColorStop(0, 'rgba(0,0,0,0.96)');
+    lhClear.addColorStop(1, 'rgba(0,0,0,0)');
+    fogCtx.fillStyle = lhClear;
+    fogCtx.beginPath();
+    fogCtx.arc(LH.x, LH.y, 76, 0, Math.PI * 2);
+    fogCtx.fill();
+
+    // 2. Harbor Cove clearing
+    const hbClear = fogCtx.createRadialGradient(HARBOR_BASIN.x, HARBOR_BASIN.y - 16, 15, HARBOR_BASIN.x, HARBOR_BASIN.y - 16, 128);
+    hbClear.addColorStop(0, 'rgba(0,0,0,0.92)');
+    hbClear.addColorStop(0.65, 'rgba(0,0,0,0.55)');
+    hbClear.addColorStop(1, 'rgba(0,0,0,0)');
+    fogCtx.fillStyle = hbClear;
+    fogCtx.beginPath();
+    fogCtx.arc(HARBOR_BASIN.x, HARBOR_BASIN.y - 16, 128, 0, Math.PI * 2);
+    fogCtx.fill();
+
+    // 3. Lighthouse Beam Cone cutout (feathered)
+    const lx = LH.x;
+    const ly = LH.y - 10;
+    const ex = lx + Math.cos(beamAngle) * range;
+    const ey = ly + Math.sin(beamAngle) * range;
+    const coneGrad = fogCtx.createLinearGradient(lx, ly, ex, ey);
+    coneGrad.addColorStop(0, 'rgba(0,0,0,0.98)');
+    coneGrad.addColorStop(0.72, 'rgba(0,0,0,0.88)');
+    coneGrad.addColorStop(1, 'rgba(0,0,0,0)');
+
+    fogCtx.fillStyle = coneGrad;
+    // Outer soft feather + inner core
+    for (const [extraA, alpha] of [[0.06, 0.52], [0, 0.96]]) {
+      fogCtx.save();
+      fogCtx.globalAlpha = alpha;
+      fogCtx.beginPath();
+      fogCtx.moveTo(lx, ly);
+      fogCtx.arc(lx, ly, range, beamAngle - halfAngle - extraA, beamAngle + halfAngle + extraA);
+      fogCtx.closePath();
+      fogCtx.fill();
+      fogCtx.restore();
+    }
+
+    fogCtx.restore();
+    fogCtx.restore();
+
+    ctx.drawImage(fogCanvas, 0, 0, viewW, viewH);
+  }
+
+  function drawBeamOverlay(range, halfAngle, dawn) {
+    const lx = LH.x;
+    const ly = LH.y - 10;
+    const beamStrength = clamp(1 - dawn * 0.75, 0.25, 1) * (0.45 + 0.55 * oil);
+    const ex = lx + Math.cos(beamAngle) * range;
+    const ey = ly + Math.sin(beamAngle) * range;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const grad = ctx.createLinearGradient(lx, ly, ex, ey);
+    grad.addColorStop(0, `rgba(255, 224, 145, ${0.42 * beamStrength})`);
+    grad.addColorStop(0.5, `rgba(255, 212, 120, ${0.18 * beamStrength})`);
+    grad.addColorStop(1, 'rgba(255, 200, 100, 0)');
+    ctx.fillStyle = grad;
+
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.arc(lx, ly, range, beamAngle - halfAngle, beamAngle + halfAngle);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle mist motes dancing inside the beam
+    for (const m of beamMotes) {
+      const md = m.d * range * 0.85;
+      const ma = beamAngle + m.a * halfAngle * 0.85;
+      const mx = lx + Math.cos(ma) * md;
+      const my = ly + Math.sin(ma) * md;
+      const tw = 0.35 + 0.65 * Math.sin(animTime * 2.2 + m.ph);
+      ctx.fillStyle = `rgba(255, 236, 178, ${0.32 * beamStrength * tw * (1 - m.d)})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, m.s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawAboveFogSignals() {
+    // Foghorn rings & boat pings
+    for (const r of rings) {
+      if (r.delay && r.delay > 0) continue;
+      ctx.strokeStyle = r.color || '#f7e5b7';
+      ctx.globalAlpha = clamp(r.life, 0, 1) * 0.75;
+      ctx.lineWidth = r.width || 2;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Sparks
+    for (const s of sparks) {
+      ctx.fillStyle = s.color;
+      ctx.globalAlpha = clamp(s.life, 0, 1);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Glowing bell glints for boats replying in fog or recently bumped
+    for (const b of boats) {
+      if (b.state !== 'sea') continue;
+      if (b.glintTimer > 0) {
+        const pulse = 0.5 + 0.5 * Math.sin(animTime * 9);
+        const alpha = clamp(b.glintTimer / 1.5, 0, 1);
+        ctx.strokeStyle = `rgba(255, 217, 125, ${alpha * (0.45 + 0.45 * pulse)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 12 + pulse * 6, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(255, 234, 170, ${alpha * 0.9})`;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Subtle nametag when actively lit
+      if (b.litMemory > 1.3) {
+        ctx.font = '600 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = `rgba(245, 239, 226, ${clamp((b.litMemory - 1.3) / 1.2, 0, 0.9)})`;
+        ctx.fillText(b.name, b.x, b.y - 14);
+      }
+    }
+  }
+
+  function drawLighthouseTower(dawn) {
+    // Keeper's cottage beside tower
+    ctx.fillStyle = '#e5dac4';
+    ctx.fillRect(LH.x - 32, LH.y + 8, 22, 14);
+    ctx.fillStyle = '#994c3d';
+    ctx.fillRect(LH.x - 34, LH.y + 4, 26, 7);
+    ctx.fillStyle = '#ffd57a';
+    ctx.fillRect(LH.x - 27, LH.y + 13, 4, 4);
+    ctx.fillRect(LH.x - 19, LH.y + 13, 4, 4);
+
+    // Base stone ring
+    ctx.fillStyle = '#6c7a86';
+    ctx.beginPath();
+    ctx.arc(LH.x, LH.y, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Red & cream striped tower shaft
+    ctx.fillStyle = '#f2ead8';
+    ctx.beginPath();
+    ctx.moveTo(LH.x - 11, LH.y + 2);
+    ctx.lineTo(LH.x - 7, LH.y - 12);
+    ctx.lineTo(LH.x + 7, LH.y - 12);
+    ctx.lineTo(LH.x + 11, LH.y + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#c85848';
+    ctx.fillRect(LH.x - 9.5, LH.y - 4, 19, 4.5);
+
+    // Lantern room gallery
+    const lx = LH.x;
+    const ly = LH.y - 10;
+    ctx.fillStyle = '#253545';
+    ctx.beginPath();
+    ctx.arc(lx, ly, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Warm glass lantern glow
+    const glowR = 24 + 14 * oil + (flareTimer > 0 ? 12 : 0);
+    const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, glowR);
+    lg.addColorStop(0, `rgba(255, 238, 175, ${0.85 - dawn * 0.35})`);
+    lg.addColorStop(1, 'rgba(255, 210, 120, 0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(lx, ly, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating brass turret & bright lens core
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(beamAngle);
+    ctx.fillStyle = '#ffeaa8';
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d99a3c';
+    ctx.fillRect(-3, -6.5, 7, 2.2);
+    ctx.fillRect(-3, 4.3, 7, 2.2);
+    ctx.restore();
+  }
+
+  function drawDawnGulls(dawn) {
+    if (dawn <= 0.1) return;
+    ctx.strokeStyle = `rgba(250, 244, 232, ${clamp(dawn, 0, 0.9)})`;
+    ctx.lineWidth = 1.6;
+    for (const g of gulls) {
+      const flap = Math.sin(animTime * 8 + g.ph) * 3.5;
+      ctx.beginPath();
+      ctx.moveTo(g.x - 8, g.y + flap);
+      ctx.quadraticCurveTo(g.x - 4, g.y - 3, g.x, g.y);
+      ctx.quadraticCurveTo(g.x + 4, g.y - 3, g.x + 8, g.y + flap);
+      ctx.stroke();
+    }
+  }
+
+  // Input Handling
+  function aimFromPointer(clientX, clientY, isInitialTap) {
+    if (mode !== 'play') return;
+    const pt = clientToWorld(clientX, clientY);
+    if (isInitialTap && dist(pt.x, pt.y, LH.x, LH.y) <= 40) {
+      tendLamp();
+      return;
+    }
+    targetBeamAngle = Math.atan2(pt.y - (LH.y - 10), pt.x - LH.x);
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (mode !== 'play') return;
+    ensureAudio();
+    pointerDown = true;
+    canvas.setPointerCapture?.(e.pointerId);
+    aimFromPointer(e.clientX, e.clientY, true);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pointerDown || mode !== 'play') return;
+    aimFromPointer(e.clientX, e.clientY, false);
+  });
+
+  const endPointer = () => { pointerDown = false; };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  // Prevent canvas aiming when interacting with UI buttons
+  [btnSound, btnLog, btnHorn, btnTend].forEach((el) => {
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  });
+
+  btnSound.addEventListener('click', () => {
+    soundOn = !soundOn;
+    if (soundOn) ensureAudio();
+    updateSoundState();
+  });
+
+  btnHorn.addEventListener('click', () => {
+    ensureAudio();
+    triggerFoghorn();
+  });
+
+  btnTend.addEventListener('click', () => {
+    ensureAudio();
+    tendLamp();
+  });
+
+  btnLog.addEventListener('click', () => {
+    if (mode !== 'play' && mode !== 'paused') return;
+    if (mode === 'paused') {
+      logOverlay.classList.remove('open');
+      mode = 'play';
+      return;
+    }
+    mode = 'paused';
+    logSubEl.textContent = `${formatClock(nightTime)} · ${guidedCount} of ${boats.length} boats moored`;
+    logManifestEl.innerHTML = boats.map((b) => {
+      const ok = b.state === 'docked';
+      const label = ok ? '✓ Moored' : b.state === 'waiting' ? '· Approaching' : '~ In fog';
+      return `<div class="ship-chip ${ok ? 'moored' : ''}">
+        <span>${b.name}</span>
+        <span class="ship-badge ${ok ? 'ok' : 'sea'}">${label}</span>
+      </div>`;
+    }).join('');
+    logOverlay.classList.add('open');
+  });
+
+  document.getElementById('btn-start').addEventListener('click', () => {
+    soundOn = true;
+    ensureAudio();
+    updateSoundState();
+    resetWatch(true);
+    playTendSound();
+  });
+
+  document.getElementById('btn-resume').addEventListener('click', () => {
+    logOverlay.classList.remove('open');
+    mode = 'play';
+  });
+
+  document.getElementById('btn-restart-log').addEventListener('click', () => {
+    resetWatch(true);
+  });
+
+  document.getElementById('btn-again').addEventListener('click', () => {
+    resetWatch(true);
+  });
+
+  // Optional keyboard controls
+  window.addEventListener('keydown', (e) => {
+    if (mode !== 'play') return;
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') activeKeys.left = true;
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') activeKeys.right = true;
+    if (e.key === ' ') { e.preventDefault(); triggerFoghorn(); }
+    if (e.key === 't' || e.key === 'T') tendLamp();
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') activeKeys.left = false;
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') activeKeys.right = false;
+  });
+
+  // Main Loop
+  function frame(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  renderBestLine();
+  resetWatch(false);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
