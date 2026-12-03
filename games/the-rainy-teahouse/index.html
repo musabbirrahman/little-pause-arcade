@@ -1,0 +1,2281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6efe2">
+<title>The Rainy Teahouse</title>
+<style>
+:root{
+  --paper:#f6efe2;
+  --linen:#ece3d1;
+  --card:#fbf7ee;
+  --ink:#2a231c;
+  --muted:#6c6154;
+  --line:#d4c6ad;
+  --line-deep:#b8a586;
+  --matcha:#355e48;
+  --matcha-deep:#294b39;
+  --matcha-edge:#1d3629;
+  --sage-bg:#e4efe7;
+  --sage-tint:#e0ede4;
+  --hanko:#c04d34;
+  --hanko-bg:#f9e9e4;
+  --serif:Georgia,"Iowan Old Style","Palatino Linotype",serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{
+  margin:0;width:100%;height:100%;overflow:hidden;
+  background:var(--paper);color:var(--ink);font-family:var(--sans);
+  overscroll-behavior:none;user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none;
+}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;background:none}
+button:focus-visible{outline:2px solid var(--matcha);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+
+/* Subtle washi fiber grain */
+#grain{
+  position:fixed;inset:0;pointer-events:none;z-index:40;opacity:.04;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+#app{
+  display:grid;
+  grid-template-columns:minmax(0,1.24fr) minmax(330px,0.76fr);
+  width:100%;height:100dvh;overflow:hidden;
+  background:var(--paper);
+}
+
+/* Left Stage Pane */
+#stage-pane{
+  display:flex;flex-direction:column;min-width:0;min-height:0;
+  position:relative;border-right:1px solid var(--line-deep);
+  background:#e6ede5;
+}
+#canvas-wrap{
+  flex:1;min-height:0;position:relative;overflow:hidden;
+}
+canvas#scene-canvas{
+  position:absolute;inset:0;width:100%;height:100%;display:block;
+}
+
+/* Top HUD over canvas — Crisp Light Washi Tags */
+#hud{
+  position:absolute;
+  top:calc(10px + env(safe-area-inset-top,0px));
+  left:10px;right:10px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  pointer-events:none;z-index:6;
+}
+.hud-group{display:flex;align-items:center;gap:6px;min-width:0;pointer-events:auto}
+.pill{
+  background:rgba(250,244,232,.93);
+  border:1px solid #cbbba0;
+  border-radius:9px;
+  padding:7px 11px;
+  font-size:12.5px;font-weight:700;
+  color:var(--ink);
+  white-space:nowrap;
+  box-shadow:0 3px 10px rgba(42,35,28,.12);
+  font-variant-numeric:tabular-nums;
+}
+.pill-btn{
+  min-width:40px;min-height:40px;height:40px;padding:0 11px;
+  border-radius:9px;
+  background:rgba(250,244,232,.94);
+  border:1px solid #cbbba0;
+  color:var(--ink);
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  font-size:13.5px;font-weight:700;
+  box-shadow:0 3px 10px rgba(42,35,28,.12);
+  transition:transform .1s,background .15s,border-color .15s;
+}
+.pill-btn:hover{background:#fffdf8;border-color:var(--matcha)}
+.pill-btn:active{transform:scale(.96)}
+
+/* Toast over canvas */
+#toast{
+  position:absolute;
+  top:calc(58px + env(safe-area-inset-top,0px));
+  left:50%;transform:translateX(-50%) translateY(-6px);
+  max-width:min(390px,calc(100% - 24px));
+  padding:7px 14px;border-radius:9px;
+  background:var(--card);
+  border:1.5px solid var(--hanko);
+  color:var(--hanko);font-size:12.5px;font-weight:700;
+  text-align:center;line-height:1.35;
+  box-shadow:0 8px 20px rgba(42,35,28,.16);
+  opacity:0;pointer-events:none;z-index:7;
+  transition:opacity .25s,transform .25s;
+}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Guest Dialogue & Order Bar */
+#dialogue-bar{
+  flex:none;
+  background:linear-gradient(180deg,var(--card),var(--paper));
+  border-top:1.5px solid var(--line-deep);
+  padding:13px 16px 14px;
+  display:flex;flex-direction:column;gap:8px;
+}
+.dlg-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.guest-ident{
+  display:flex;align-items:baseline;gap:8px;min-width:0;
+}
+.guest-name{
+  font-family:var(--serif);font-size:18px;font-weight:700;color:var(--matcha-deep);
+}
+.guest-role{
+  font-size:12px;color:var(--muted);font-weight:600;
+}
+.rating-stars{
+  font-size:12.5px;font-weight:800;letter-spacing:.03em;
+  padding:3px 10px;border-radius:8px;
+  background:var(--hanko-bg);color:var(--hanko);
+  border:1px solid rgba(192,77,52,.38);
+}
+#dlg-text{
+  margin:0;font-size:14.5px;line-height:1.5;color:var(--ink);
+  font-family:var(--serif);
+}
+.dlg-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.crave-row{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+}
+.crave-lbl{
+  font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;
+  color:var(--muted);margin-right:2px;
+}
+.crave-tag{
+  font-size:11.5px;font-weight:700;
+  padding:4px 9px;border-radius:8px;
+  background:var(--linen);
+  border:1px solid var(--line);
+  color:var(--ink);
+}
+.crave-tag.steep{
+  background:var(--sage-bg);
+  border-color:#98baa3;
+  color:var(--matcha-deep);
+}
+.next-btn{
+  min-height:40px;padding:8px 16px;border-radius:10px;
+  background:linear-gradient(180deg,var(--matcha),var(--matcha-deep));
+  color:#fbf7ee;font-size:13px;font-weight:800;
+  box-shadow:0 2px 0 var(--matcha-edge);
+  margin-left:auto;white-space:nowrap;
+}
+.next-btn:hover{filter:brightness(1.06)}
+.next-btn:active{transform:translateY(1px);box-shadow:0 1px 0 var(--matcha-edge)}
+
+/* Right Brewing Pane */
+#brew-pane{
+  background:var(--linen);
+  overflow-y:auto;overflow-x:hidden;
+  padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;gap:12px;
+  min-width:0;min-height:0;
+}
+.pot-card{
+  display:flex;align-items:center;gap:12px;
+  background:var(--card);
+  border:1px solid var(--line-deep);
+  border-radius:12px;padding:10px 12px;
+  box-shadow:0 2px 6px rgba(42,35,28,.06);
+}
+canvas#pot-canvas{
+  width:110px;height:96px;flex:none;display:block;
+}
+.pot-info{
+  flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;
+}
+.pot-title{
+  font-family:var(--serif);font-size:15.5px;font-weight:700;color:var(--ink);
+  line-height:1.25;
+}
+.pot-title.is-sig{color:var(--hanko)}
+.pot-notes{
+  font-size:12px;color:var(--muted);line-height:1.35;min-height:16px;
+}
+.steep-wrap{display:flex;flex-direction:column;gap:4px}
+.steep-bar{
+  position:relative;height:10px;border-radius:999px;
+  background:#e6dcc8;overflow:hidden;
+  border:1px solid var(--line-deep);
+}
+.steep-zones{
+  position:absolute;inset:0;display:flex;pointer-events:none;
+}
+.steep-zones span:nth-child(1){width:45%;border-right:1px dashed rgba(42,35,28,.28)}
+.steep-zones span:nth-child(2){width:35%;border-right:1px dashed rgba(42,35,28,.28)}
+.steep-zones span:nth-child(3){width:20%}
+.steep-fill{
+  height:100%;width:0%;border-radius:999px;
+  background:linear-gradient(90deg,#7da878,#4d8260,#2f5940);
+  transition:width .06s linear;
+}
+.steep-labels{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:11px;color:var(--muted);font-weight:700;
+}
+.steep-labels b{color:var(--matcha-deep)}
+
+.section-hdr{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin-bottom:6px;
+}
+.section-hdr h3{
+  margin:0;font-size:11.5px;font-weight:800;text-transform:uppercase;
+  letter-spacing:.9px;color:var(--matcha-deep);
+}
+.section-hdr span{font-size:11.5px;color:var(--muted);font-weight:600}
+
+.choice-grid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;
+}
+.choice-btn{
+  min-height:44px;padding:7px 10px;border-radius:10px;
+  background:var(--card);
+  border:1px solid var(--line);
+  text-align:left;display:flex;flex-direction:column;justify-content:center;gap:2px;
+  position:relative;
+  transition:border-color .15s,background .15s,transform .1s;
+}
+.choice-btn:hover:not(:disabled){
+  border-color:var(--matcha);
+  background:#fffdf8;
+}
+.choice-btn:active:not(:disabled){transform:scale(.98)}
+.choice-btn.on{
+  background:var(--sage-bg);
+  border:1.5px solid var(--matcha);
+}
+.choice-btn.on::after{
+  content:'✓';position:absolute;top:6px;right:8px;
+  font-size:11px;font-weight:800;color:var(--matcha-deep);
+}
+.choice-top{
+  display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--ink);
+  padding-right:14px;
+}
+.swatch{
+  width:9px;height:9px;border-radius:50%;flex:none;
+  border:1px solid rgba(42,35,28,.28);
+}
+.choice-tags{
+  font-size:11px;color:var(--muted);line-height:1.25;
+}
+
+/* Action Bar */
+.brew-actions{
+  margin-top:auto;display:flex;gap:8px;padding-top:4px;
+}
+.btn-clear{
+  min-height:46px;padding:0 13px;border-radius:10px;
+  background:var(--card);
+  border:1px solid var(--line-deep);
+  color:var(--muted);font-size:13px;font-weight:700;flex:none;
+}
+.btn-clear:hover:not(:disabled){color:var(--ink);background:#fffdf8}
+.btn-pour{
+  flex:1;min-height:46px;padding:0 12px;border-radius:10px;
+  background:var(--sage-tint);
+  border:1.5px solid var(--matcha);
+  color:var(--matcha-deep);font-size:13.5px;font-weight:800;
+  transition:transform .1s,background .15s;
+}
+.btn-pour:hover:not(:disabled){background:#d4e6da}
+.btn-pour.pouring{background:#c6decb;transform:scale(.98)}
+.btn-serve{
+  flex:1;min-height:46px;padding:0 12px;border-radius:10px;
+  background:linear-gradient(180deg,var(--matcha),var(--matcha-deep));
+  color:#fbf7ee;font-size:13.5px;font-weight:800;
+  box-shadow:0 2px 0 var(--matcha-edge);
+}
+.btn-serve:hover:not(:disabled){filter:brightness(1.06)}
+.btn-serve:active:not(:disabled){transform:translateY(1px);box-shadow:0 1px 0 var(--matcha-edge)}
+
+/* Overlays — Cream Rice-Paper Journal Cards */
+.overlay{
+  position:fixed;inset:0;z-index:30;
+  display:none;align-items:center;justify-content:center;
+  padding:14px;
+  background:rgba(42,35,28,.44);
+  backdrop-filter:blur(4px);
+}
+.overlay.open{display:flex}
+.modal{
+  width:min(470px,calc(100vw - 24px));
+  max-height:88dvh;overflow-y:auto;
+  background:#faf4e8;
+  border:1.5px solid #cbbba0;
+  border-radius:16px;padding:22px 20px 20px;
+  box-shadow:0 22px 54px rgba(42,35,28,.28);
+  position:relative;
+  animation:popIn .24s cubic-bezier(.2,.9,.3,1.1);
+}
+.modal::before{
+  content:'';display:block;height:3px;width:54px;margin:0 auto 12px;
+  background:var(--matcha);border-radius:99px;opacity:.45;
+}
+@keyframes popIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.hanko-row{
+  display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:6px;
+}
+.hanko-seal{
+  display:inline-grid;place-items:center;
+  width:24px;height:24px;border-radius:4px;
+  border:1.5px solid var(--hanko);color:var(--hanko);
+  font-family:var(--serif);font-size:13px;font-weight:800;
+  background:var(--hanko-bg);
+}
+.eyebrow{
+  font-size:11px;font-weight:800;letter-spacing:1.5px;
+  text-transform:uppercase;color:var(--hanko);text-align:center;
+}
+.modal h1,.modal h2{
+  font-family:var(--serif);font-weight:600;margin:0 0 8px;
+  text-align:center;color:var(--ink);
+}
+.modal h1{font-size:30px}
+.modal h2{font-size:24px}
+.modal-desc{
+  margin:0 0 16px;text-align:center;font-size:13.5px;line-height:1.55;color:var(--muted);
+}
+.tips{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
+.tip{
+  display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:10px;
+  background:var(--card);border:1px solid var(--line);
+  font-size:12.5px;line-height:1.4;color:var(--ink);
+}
+.tip-ico{
+  width:30px;height:30px;border-radius:8px;flex:none;
+  background:var(--sage-bg);border:1px solid #b8d3c0;
+  display:grid;place-items:center;font-size:16px;
+}
+.primary-btn{
+  width:100%;min-height:48px;padding:12px 18px;border-radius:11px;
+  background:linear-gradient(180deg,var(--matcha),var(--matcha-deep));
+  color:#fbf7ee;font-size:15px;font-weight:800;
+  box-shadow:0 2px 0 var(--matcha-edge);
+}
+.primary-btn:hover{filter:brightness(1.06)}
+.secondary-btn{
+  width:100%;min-height:44px;padding:10px 16px;border-radius:11px;
+  background:var(--linen);border:1px solid var(--line-deep);
+  color:var(--ink);font-size:13.5px;font-weight:700;margin-top:8px;
+}
+.secondary-btn:hover{background:#e5dac5}
+
+/* Ledger Tabs & Cards */
+.tabs{
+  display:flex;gap:6px;margin-bottom:12px;
+}
+.tab-btn{
+  flex:1;min-height:38px;border-radius:9px;
+  background:var(--linen);border:1px solid var(--line);
+  font-size:12.5px;font-weight:700;color:var(--muted);
+}
+.tab-btn.on{
+  background:var(--sage-bg);border-color:var(--matcha);color:var(--matcha-deep);
+}
+.ledger-list{
+  display:flex;flex-direction:column;gap:8px;max-height:44dvh;overflow-y:auto;margin-bottom:14px;
+}
+.ledger-item{
+  padding:10px 12px;border-radius:10px;
+  background:var(--card);border:1px solid var(--line);
+  font-size:12.5px;line-height:1.4;color:var(--ink);
+}
+.ledger-item.locked{opacity:.6;background:var(--linen)}
+.ledger-item-top{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px;
+}
+.ledger-item b{color:var(--matcha-deep);font-size:13.5px}
+.ledger-item b.seal-title{color:var(--hanko)}
+.stats-grid{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px;
+}
+.stat-box{
+  background:var(--card);border:1px solid var(--line);
+  border-radius:10px;padding:10px 12px;
+}
+.stat-lbl{font-size:11px;color:var(--muted);margin-bottom:3px;font-weight:700}
+.stat-val{font-size:16px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.weather-row{
+  display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;
+}
+.wx-btn{
+  min-height:38px;padding:6px 10px;border-radius:9px;
+  background:var(--card);border:1px solid var(--line);
+  font-size:12px;font-weight:700;color:var(--ink);
+}
+.wx-btn.on{background:var(--sage-bg);border-color:var(--matcha);color:var(--matcha-deep)}
+
+/* Phone / Narrow Layout */
+@media (max-width:819px){
+  #app{
+    display:flex;flex-direction:column;height:100dvh;overflow:hidden;
+  }
+  #stage-pane{
+    flex:none;border-right:0;border-bottom:1.5px solid var(--line-deep);
+  }
+  #canvas-wrap{
+    height:clamp(185px,29dvh,250px);flex:none;
+  }
+  #hud{
+    top:calc(7px + env(safe-area-inset-top,0px));left:8px;right:8px;
+  }
+  .pill{padding:6px 9px;font-size:12px}
+  .pill-btn{min-width:38px;min-height:38px;height:38px;padding:0 9px;font-size:13px}
+  #dialogue-bar{
+    padding:9px 12px 10px;gap:6px;
+  }
+  .guest-name{font-size:16px}
+  #dlg-text{font-size:13.5px;line-height:1.4}
+  #brew-pane{
+    flex:1;min-height:0;
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));
+    gap:9px;
+  }
+  .pot-card{padding:8px 10px;gap:10px}
+  canvas#pot-canvas{width:86px;height:76px}
+  .pot-title{font-size:14.5px}
+  .choice-grid{gap:6px}
+  .choice-btn{min-height:40px;padding:6px 8px}
+  .choice-top{font-size:12.5px}
+  .choice-tags{font-size:10.5px}
+  .brew-actions{
+    position:sticky;bottom:0;
+    background:linear-gradient(180deg,rgba(236,227,209,.25),var(--linen) 24%);
+    padding-top:6px;padding-bottom:2px;
+  }
+  .btn-clear{padding:0 11px;font-size:12.5px}
+  .btn-pour,.btn-serve{font-size:13px;padding:0 10px}
+  .modal{padding:18px 15px 16px}
+  .modal h1{font-size:26px}
+}
+</style>
+</head>
+<body>
+<div id="grain" aria-hidden="true"></div>
+
+<div id="app">
+  <section id="stage-pane">
+    <div id="canvas-wrap">
+      <canvas id="scene-canvas" aria-label="Rainy bamboo-garden teahouse window and counter"></canvas>
+      <div id="hud">
+        <div class="hud-group">
+          <div class="pill" id="hud-hour">🌿 Hour 1 · 1/2</div>
+          <div class="pill" id="hud-sigs" title="Signature blends discovered">🍵 0/12</div>
+        </div>
+        <div class="hud-group">
+          <button class="pill-btn" id="btn-sound" aria-label="Toggle rain and music" title="Toggle sound">🔇</button>
+          <button class="pill-btn" id="btn-ledger" aria-label="Open Tea Ledger" title="Tea Ledger">📖 Ledger</button>
+        </div>
+      </div>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <div id="dialogue-bar">
+      <div class="dlg-head">
+        <div class="guest-ident">
+          <span class="guest-name" id="guest-name">Aoi</span>
+          <span class="guest-role" id="guest-role">Hillside Ceramicist</span>
+        </div>
+        <span class="rating-stars" id="rating-badge" hidden></span>
+      </div>
+      <p id="dlg-text">Soft rain taps against the shoji garden panes.</p>
+      <div class="dlg-foot">
+        <div class="crave-row" id="crave-row"></div>
+        <button class="next-btn" id="btn-next" hidden>Next Guest →</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="brew-pane" aria-label="Tea Brewing Counter">
+    <div class="pot-card">
+      <canvas id="pot-canvas" aria-label="Glass teapot preview"></canvas>
+      <div class="pot-info">
+        <div class="pot-title" id="pot-title">Choose a tea base</div>
+        <div class="pot-notes" id="pot-notes">Pick leaves and up to two botanicals, then pour water to steep.</div>
+        <div class="steep-wrap">
+          <div class="steep-bar">
+            <div class="steep-zones"><span></span><span></span><span></span></div>
+            <div class="steep-fill" id="steep-fill"></div>
+          </div>
+          <div class="steep-labels">
+            <span>Light · Balanced · Rich</span>
+            <b id="steep-label">Empty</b>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-hdr">
+        <h3>1. Loose-Leaf Base</h3>
+        <span>Pick 1</span>
+      </div>
+      <div class="choice-grid" id="tea-grid"></div>
+    </div>
+
+    <div>
+      <div class="section-hdr">
+        <h3>2. Botanical Accents</h3>
+        <span id="accent-count">0 / 2 selected</span>
+      </div>
+      <div class="choice-grid" id="accent-grid"></div>
+    </div>
+
+    <div class="brew-actions">
+      <button class="btn-clear" id="btn-clear">Clear</button>
+      <button class="btn-pour" id="btn-pour" disabled>Pour &amp; Steep</button>
+      <button class="btn-serve" id="btn-serve" disabled>Serve Tea</button>
+    </div>
+  </section>
+</div>
+
+<!-- Title Overlay -->
+<div class="overlay open" id="title-overlay" role="dialog" aria-modal="true" aria-labelledby="title-h">
+  <div class="modal">
+    <div class="hanko-row">
+      <span class="hanko-seal" aria-hidden="true">茶</span>
+      <span class="eyebrow">Five Rainy Hours</span>
+    </div>
+    <h1 id="title-h">The Rainy Teahouse</h1>
+    <p class="modal-desc">Step behind the hinoki counter overlooking a misty bamboo garden. Steep fragrant teas for neighborhood artisans, discover twelve signature blends, and collect keepsakes before the rain clears.</p>
+    <div class="tips">
+      <div class="tip"><div class="tip-ico">🍃</div><div><b>Pick a tea base &amp; accents</b> matching your guest's mood.</div></div>
+      <div class="tip"><div class="tip-ico">🫖</div><div><b>Hold or tap Pour &amp; Steep</b> to brew Light, Balanced, or Rich tea in the glass pot.</div></div>
+      <div class="tip"><div class="tip-ico">🎋</div><div><b>Serve warm cups</b> across five rainy hours to unlock keepsakes and stories.</div></div>
+    </div>
+    <button class="primary-btn" id="btn-start">Open the Teahouse</button>
+    <button class="secondary-btn" id="btn-continue" hidden>Resume Day</button>
+  </div>
+</div>
+
+<!-- Hour Complete Overlay -->
+<div class="overlay" id="hour-overlay" role="dialog" aria-modal="true" aria-labelledby="hr-h">
+  <div class="modal">
+    <div class="hanko-row">
+      <span class="hanko-seal" aria-hidden="true">茶</span>
+      <span class="eyebrow" id="hr-eyebrow">Hour 1 Complete</span>
+    </div>
+    <h2 id="hr-h">Keepsake Placed</h2>
+    <p class="modal-desc" id="hr-desc"></p>
+    <div class="ledger-item" id="hr-keepsake-card" style="margin-bottom:16px"></div>
+    <button class="primary-btn" id="btn-next-hour">Begin Hour 2</button>
+  </div>
+</div>
+
+<!-- Tea Ledger Modal -->
+<div class="overlay" id="ledger-overlay" role="dialog" aria-modal="true" aria-labelledby="ledger-h">
+  <div class="modal">
+    <div class="hanko-row">
+      <span class="hanko-seal" aria-hidden="true">茶</span>
+      <span class="eyebrow">Teahouse Journal</span>
+    </div>
+    <h2 id="ledger-h">Tea Ledger</h2>
+    <div class="tabs">
+      <button class="tab-btn on" data-tab="blends">Blends</button>
+      <button class="tab-btn" data-tab="guests">Guests</button>
+      <button class="tab-btn" data-tab="keepsakes">Keepsakes</button>
+    </div>
+    <div id="endless-weather" hidden>
+      <div class="section-hdr"><h3>Garden Weather</h3><span>Endless Mode</span></div>
+      <div class="weather-row" id="weather-row"></div>
+    </div>
+    <div class="ledger-list" id="ledger-body"></div>
+    <button class="primary-btn" id="btn-close-ledger">Back to Counter</button>
+    <button class="secondary-btn" id="btn-reset-ledger">Start a New Day</button>
+  </div>
+</div>
+
+<!-- Sunshower Clearing Finale Overlay -->
+<div class="overlay" id="finale-overlay" role="dialog" aria-modal="true" aria-labelledby="fin-h">
+  <div class="modal">
+    <div class="hanko-row">
+      <span class="hanko-seal" aria-hidden="true">茶</span>
+      <span class="eyebrow">Sunbeams Through Bamboo</span>
+    </div>
+    <h2 id="fin-h">Sunshower Clearing</h2>
+    <p class="modal-desc">Gold light breaks over the wet bamboo leaves as the afternoon rain turns to bright mist. Neighbors linger with warm ceramic cups along the veranda.</p>
+    <div class="stats-grid" id="fin-stats"></div>
+    <button class="primary-btn" id="btn-endless">Stay Open (Endless)</button>
+    <button class="secondary-btn" id="btn-new-day">Start a New Day</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'rainyTeahouse_v2';
+
+  const TEAS = [
+    { id: 'sencha', name: 'Sencha', tags: ['Bright', 'Earthy'], color: '#6ea353', unlockHr: 1 },
+    { id: 'hojicha', name: 'Hojicha', tags: ['Toasty', 'Warm'], color: '#b36b39', unlockHr: 1 },
+    { id: 'oolong', name: 'Honey Oolong', tags: ['Smooth', 'Sweet'], color: '#cf8e33', unlockHr: 1 },
+    { id: 'jasmine', name: 'Jasmine', tags: ['Floral', 'Calm'], color: '#d4b34e', unlockHr: 1 },
+    { id: 'rooibos', name: 'Spiced Rooibos', tags: ['Warm', 'Spiced'], color: '#bf5034', unlockHr: 1 },
+    { id: 'moonflower', name: 'Moonflower', tags: ['Calm', 'Floral', 'Bright'], color: '#7b9ec4', unlockHr: 4 }
+  ];
+
+  const ACCENTS = [
+    { id: 'yuzu', name: 'Yuzu Peel', tags: ['Bright'], color: '#e6bd3c' },
+    { id: 'honey', name: 'Wild Honey', tags: ['Sweet'], color: '#d99329' },
+    { id: 'ginger', name: 'Ginger Root', tags: ['Warm', 'Spiced'], color: '#c9893d' },
+    { id: 'cinnamon', name: 'Cinnamon', tags: ['Warm', 'Toasty'], color: '#9c4e2d' },
+    { id: 'lavender', name: 'Lavender', tags: ['Calm', 'Floral'], color: '#8f79bf' },
+    { id: 'cream', name: 'Oat Cream', tags: ['Smooth', 'Warm'], color: '#e6d8be' }
+  ];
+
+  const SIGNATURES = [
+    { id: 'rainy-sencha', name: 'Rainy Day Sencha', tea: 'sencha', accents: ['yuzu'], steep: ['Light', 'Balanced'], note: 'Crisp steamed greens lifted by bright yuzu zest.' },
+    { id: 'amber-hearth', name: 'Amber Hearth', tea: 'hojicha', accents: ['cinnamon'], steep: ['Rich'], note: 'Deep roasted twigs and sweet bark for damp coats.' },
+    { id: 'cloud-nine', name: 'Cloud Nine Oolong', tea: 'oolong', accents: ['cream'], steep: ['Light', 'Balanced', 'Rich'], note: 'Silky honeyed leaves folded into warm oat cream.' },
+    { id: 'starlight-cup', name: 'Bamboo Mist Cup', tea: 'jasmine', accents: ['lavender'], steep: ['Light', 'Balanced'], note: 'Quiet garden blossoms steeping slow and fragrant.' },
+    { id: 'stormy-ginger', name: 'Cloudburst Ginger', tea: 'rooibos', accents: ['ginger'], steep: ['Balanced', 'Rich'], note: 'Warm red bush with a lively ginger spark.' },
+    { id: 'velvet-chai', name: 'Velvet Chai', tea: 'rooibos', accents: ['cinnamon', 'cream'], steep: ['Rich'], note: 'Cinnamon steam and creamy spice against downpours.' },
+    { id: 'citrus-glow', name: 'Citrus Glow', tea: 'sencha', accents: ['honey', 'yuzu'], steep: ['Light', 'Balanced', 'Rich'], note: 'Wildflower sweetness balancing crisp mountain leaf.' },
+    { id: 'toasted-honey', name: 'Toasted Honey', tea: 'hojicha', accents: ['honey'], steep: ['Balanced', 'Rich'], note: 'Roasted chestnut warmth with a golden spoonful.' },
+    { id: 'cedar-lullaby', name: 'Hinoki Lullaby', tea: 'jasmine', accents: ['honey'], steep: ['Light', 'Balanced', 'Rich'], note: 'Gentle floral perfume softened by meadow honey.' },
+    { id: 'kiln-hojicha', name: 'Kiln-Side Hojicha', tea: 'hojicha', accents: ['ginger'], steep: ['Balanced', 'Rich'], note: 'Sturdy roasted tea that warms clay-chilled hands.' },
+    { id: 'moonlit-mist', name: 'Silver Petals', tea: 'moonflower', accents: ['lavender'], steep: ['Light', 'Balanced'], note: 'Pale petals steeped soft while rain taps the shoji.' },
+    { id: 'golden-camellia', name: 'Golden Camellia', tea: 'moonflower', accents: ['honey', 'yuzu'], steep: ['Balanced', 'Rich'], note: 'A bright sunshower infusion of honey, citrus, and mist.' }
+  ];
+
+  const KEEPSAKES = [
+    { id: 'noren', name: 'Indigo Noren Curtain', hr: 0, icon: '🟦', desc: 'Crisp indigo linen panels hanging along the garden lintel.' },
+    { id: 'cat', name: 'Sleeping Ginger Cat', hr: 1, icon: '🐈', desc: 'Curled onto the woven tatami sill out of the morning drizzle.' },
+    { id: 'furin', name: 'Glass Furin Wind Chime', hr: 2, icon: '🎐', desc: 'Hand-blown glass chime from Aoi that rings in the garden draft.' },
+    { id: 'bonsai', name: 'Moss Bonsai', hr: 3, icon: '🪴', desc: 'Hand-thrown stoneware bowl holding a mossy mountain pine.' },
+    { id: 'parasol', name: 'Painted Paper Parasol', hr: 4, icon: '☂️', desc: 'Mei’s oiled vermilion paper umbrella drying beside the shoji.' },
+    { id: 'camellia', name: 'Porcelain Camellia Vase', hr: 5, icon: '🌺', desc: 'A fresh camellia branch gifted as the rain clears into sunbeams.' }
+  ];
+
+  const GUESTS = {
+    aoi: { name: 'Aoi', role: 'Hillside Ceramicist', coat: '#3c5673', scarf: '#e6dfd1', hat: 'headscarf', hair: '#27201c', skin: '#edd2bd' },
+    taro: { name: 'Taro', role: 'Street Bookbinder', coat: '#4c6650', scarf: '#c99352', hat: 'glasses', hair: '#302924', skin: '#e6c8b0' },
+    mei: { name: 'Mei', role: 'Parasol Maker', coat: '#b84c37', scarf: '#f4e4c8', hat: 'pin', hair: '#201b1a', skin: '#f0d7c3' },
+    ren: { name: 'Ren', role: 'Bamboo Flutist', coat: '#436463', scarf: '#d6c6a8', hat: 'none', hair: '#252326', skin: '#e9ceb8' },
+    yuki: { name: 'Yuki', role: 'Botanical Dyer', coat: '#c48f3d', scarf: '#587860', hat: 'beret', hair: '#3b2920', skin: '#edd3bd' },
+    kiku: { name: 'Grandmother Kiku', role: 'Retired Architect', coat: '#dcd2c0', scarf: '#5d8a72', hat: 'bun', hair: '#cbd0d4', skin: '#e6cbb6' }
+  };
+
+  const HOURS = [
+    {
+      num: 1, title: 'Morning Drizzle',
+      skyTop: '#cddfd7', skyBot: '#ebf0e4', hill: '#7d9b8e', bamboo: '#4f7a5e',
+      rainAmt: 26, fog: 0.16,
+      rewardDesc: 'After the morning rush, a ginger tabby wandered in from the wet stones and curled up on the tatami sill.',
+      visits: [
+        {
+          guest: 'aoi',
+          intro: 'My kiln finished early and the drizzle caught me on the path. Could you steep something bright and earthy, kept light?',
+          tags: ['Bright', 'Earthy'], steep: 'Light',
+          react: {
+            3: 'Crisp as wet bamboo leaves! My hands feel nimble enough to glaze another shelf of cups.',
+            2: 'So fresh and clean. Watching rain fall past the stone lantern clears the head.',
+            1: 'Thank you for the warm cup—a touch heavier than I expected, yet very grounding.'
+          }
+        },
+        {
+          guest: 'taro',
+          intro: 'Bookglue dries slow in damp weather. Give me something toasty and warm—nice and rich while the paste sets.',
+          tags: ['Toasty', 'Warm'], steep: 'Rich',
+          react: {
+            3: 'Rich as roasted chestnuts! Just the warmth a chilled bookbinder hopes to find.',
+            2: 'Oh, that takes the damp right out of my wool sleeves. Much obliged.',
+            1: 'Mild and gentle on the tongue—not as bold as I pictured, though soothing.'
+          }
+        }
+      ]
+    },
+    {
+      num: 2, title: 'Midday Jade Shower',
+      skyTop: '#b7d2c9', skyBot: '#dce8de', hill: '#6d8f82', bamboo: '#426e53',
+      rainAmt: 42, fog: 0.22,
+      rewardDesc: 'Aoi returned with a hand-blown glass furin chime and hung it beside the garden window.',
+      visits: [
+        {
+          guest: 'ren',
+          intro: 'I paused my flute practice for the jade shower. I would love a smooth, sweet cup—steeped balanced.',
+          tags: ['Smooth', 'Sweet'], steep: 'Balanced',
+          react: {
+            3: 'Silky and golden. Every breath feels steady after a cup poured like that.',
+            2: 'A lovely balance. Listening to rain in the bamboo with warm tea is music enough.',
+            1: 'Soft and welcoming—even an unexpected steep pairs well with the shower.'
+          }
+        },
+        {
+          guest: 'mei',
+          intro: 'Oiling paper parasols takes fierce concentration! Brew me something spiced and warm, steeped rich, please.',
+          tags: ['Spiced', 'Warm'], steep: 'Rich',
+          react: {
+            3: 'Wonderful! Lively spice from first sip to last—my shoulders dropped an inch.',
+            2: 'Warm and restorative. The fragrance fills the whole corner of the counter.',
+            1: 'Soft and mild! Less fiery than I craved, yet still a pleasant pause.'
+          }
+        }
+      ]
+    },
+    {
+      num: 3, title: 'Afternoon Cloudburst',
+      skyTop: '#9bb3bc', skyBot: '#ccd8dc', hill: '#5c787e', bamboo: '#395d4c',
+      rainAmt: 68, fog: 0.28,
+      rewardDesc: 'Between cloudbursts, you placed a hand-thrown stoneware moss bonsai on the side counter.',
+      visits: [
+        {
+          guest: 'yuki',
+          intro: 'The dye vats are covered for the afternoon downpour. Could you steep something floral and calm, light in the cup?',
+          tags: ['Floral', 'Calm'], steep: 'Light',
+          react: {
+            3: 'It smells like garden blossoms after rain. Delicate enough to let the mind wander.',
+            2: 'So fragrant and peaceful. I could watch the stepping-stone puddles all afternoon.',
+            1: 'Thank you! Slightly fuller than I usually brew, yet wonderfully comforting.'
+          }
+        },
+        {
+          guest: 'kiku',
+          intro: 'Rain drumming on hinoki eaves always brings me back. Steep me a spiced, toasty cup—rich enough to linger over.',
+          tags: ['Spiced', 'Toasty'], steep: 'Rich',
+          react: {
+            3: 'Remarkable depth. Forty years ago I drew this window frame hoping someone would pour tea just like this.',
+            2: 'Hearty and well-steeped. Few places honor a quiet rainy afternoon so well.',
+            1: 'A gentle cup! Lighter on spice than expected, though your craftsmanship shows.'
+          }
+        }
+      ]
+    },
+    {
+      num: 4, title: 'Persimmon Sunset Rain',
+      skyTop: '#c99c8e', skyBot: '#efd3b4', hill: '#866e72', bamboo: '#4f5d4b',
+      rainAmt: 34, fog: 0.2,
+      rewardDesc: 'You unpacked rare Moonflower leaves—and Mei propped her painted vermilion paper parasol by the shoji!',
+      visits: [
+        {
+          guest: 'aoi',
+          intro: 'Did your tin of pale Moonflower leaves arrive? I want something calm, floral, and balanced in this apricot rain.',
+          tags: ['Calm', 'Floral'], steep: 'Balanced',
+          react: {
+            3: 'Look at that pale silver infusion! It tastes like warm sunset mist over wet slate.',
+            2: 'Delicate and grounding—I will remember this glaze-pale color tomorrow at the wheel.',
+            1: 'A gentle sip! Even off-script, this counter is the coziest room on the hill.'
+          }
+        },
+        {
+          guest: 'taro',
+          intro: 'One last bundle of stitched notebooks to carry home. Give me a warm, spiced cup steeped rich before I head out.',
+          tags: ['Warm', 'Spiced'], steep: 'Rich',
+          react: {
+            3: 'That warms a fellow right down to his umbrella handle! Splendid brewing.',
+            2: 'Stout and comforting—just the thing before stepping back onto wet cobbles.',
+            1: 'Gentle on the palate! Any warm ceramic cup feels generous on a rainy walk.'
+          }
+        }
+      ]
+    },
+    {
+      num: 5, title: 'Sunshower Clearing',
+      skyTop: '#b8d6cf', skyBot: '#f7e6bf', hill: '#6e9481', bamboo: '#487959',
+      rainAmt: 18, fog: 0.1,
+      rewardDesc: 'As sunbeams broke through the bamboo, Grandmother Kiku set a porcelain camellia vase upon the sill.',
+      visits: [
+        {
+          guest: 'ren',
+          intro: 'Sunlight is sparkling right through the raindrops! Could you pour something smooth and sweet, balanced just right?',
+          tags: ['Smooth', 'Sweet'], steep: 'Balanced',
+          react: {
+            3: 'Pure liquid sunshine in stoneware. Ready for an evening melody on the veranda.',
+            2: 'Soft and bright—thank you for five peaceful hours out of the rain.',
+            1: 'Gentle and pleasant—a sweet note to greet the clearing sky.'
+          }
+        },
+        {
+          guest: 'kiku',
+          intro: 'The last silver drops are dancing in the sun. Steep me a bright, sweet, balanced cup to celebrate clear skies ahead.',
+          tags: ['Bright', 'Sweet'], steep: 'Balanced',
+          react: {
+            3: 'Bright as sunbeams on wet moss. You have kept this little teahouse shining all day.',
+            2: 'Warm and hopeful. The whole neighborhood walks away lighter after sitting here.',
+            1: 'A lovely parting cup. May your kettle always stay warm when the next cloud rolls in.'
+          }
+        }
+      ]
+    }
+  ];
+
+  const ENDLESS_WEATHERS = [
+    { id: 'drizzle', name: 'Morning Drizzle', skyTop: '#cddfd7', skyBot: '#ebf0e4', hill: '#7d9b8e', bamboo: '#4f7a5e', rainAmt: 26, fog: 0.16 },
+    { id: 'jade', name: 'Jade Shower', skyTop: '#b7d2c9', skyBot: '#dce8de', hill: '#6d8f82', bamboo: '#426e53', rainAmt: 46, fog: 0.22 },
+    { id: 'persimmon', name: 'Persimmon Rain', skyTop: '#c99c8e', skyBot: '#efd3b4', hill: '#866e72', bamboo: '#4f5d4b', rainAmt: 34, fog: 0.2 },
+    { id: 'sunshower', name: 'Golden Sunshower', skyTop: '#b8d6cf', skyBot: '#f7e6bf', hill: '#6e9481', bamboo: '#487959', rainAmt: 16, fog: 0.08 }
+  ];
+
+  const ENDLESS_ORDERS = [
+    { guest: 'aoi', intro: 'Brought fresh clay cups to test! Something bright and floral, light or balanced, please.', tags: ['Bright', 'Floral'], steep: 'Light' },
+    { guest: 'taro', intro: 'Paper stacks are tall today. Steep me a toasty, warm cup nice and rich.', tags: ['Toasty', 'Warm'], steep: 'Rich' },
+    { guest: 'ren', intro: 'Looking for a calm, smooth blend—balanced in the glass pot.', tags: ['Calm', 'Smooth'], steep: 'Balanced' },
+    { guest: 'yuki', intro: 'Waiting for petals to dry? Something sweet and bright, balanced.', tags: ['Sweet', 'Bright'], steep: 'Balanced' },
+    { guest: 'mei', intro: 'My ribs and bamboo spokes are finally glued! A cozy, spiced, warm cup steeped rich.', tags: ['Spiced', 'Warm'], steep: 'Rich' },
+    { guest: 'kiku', intro: 'Surprise my palate with something calm and earthy, steeped balanced.', tags: ['Calm', 'Earthy'], steep: 'Balanced' }
+  ];
+
+  // DOM refs
+  const sceneCanvas = document.getElementById('scene-canvas');
+  const sctx = sceneCanvas.getContext('2d');
+  const potCanvas = document.getElementById('pot-canvas');
+  const pctx = potCanvas.getContext('2d');
+
+  const hudHour = document.getElementById('hud-hour');
+  const hudSigs = document.getElementById('hud-sigs');
+  const btnSound = document.getElementById('btn-sound');
+  const btnLedger = document.getElementById('btn-ledger');
+  const toastEl = document.getElementById('toast');
+
+  const guestNameEl = document.getElementById('guest-name');
+  const guestRoleEl = document.getElementById('guest-role');
+  const ratingBadgeEl = document.getElementById('rating-badge');
+  const dlgTextEl = document.getElementById('dlg-text');
+  const craveRowEl = document.getElementById('crave-row');
+  const btnNext = document.getElementById('btn-next');
+
+  const potTitleEl = document.getElementById('pot-title');
+  const potNotesEl = document.getElementById('pot-notes');
+  const steepFillEl = document.getElementById('steep-fill');
+  const steepLabelEl = document.getElementById('steep-label');
+  const teaGridEl = document.getElementById('tea-grid');
+  const accentGridEl = document.getElementById('accent-grid');
+  const accentCountEl = document.getElementById('accent-count');
+  const btnClear = document.getElementById('btn-clear');
+  const btnPour = document.getElementById('btn-pour');
+  const btnServe = document.getElementById('btn-serve');
+
+  const titleOverlay = document.getElementById('title-overlay');
+  const btnStart = document.getElementById('btn-start');
+  const btnContinue = document.getElementById('btn-continue');
+  const hourOverlay = document.getElementById('hour-overlay');
+  const hrEyebrowEl = document.getElementById('hr-eyebrow');
+  const hrDescEl = document.getElementById('hr-desc');
+  const hrKeepsakeCardEl = document.getElementById('hr-keepsake-card');
+  const btnNextHour = document.getElementById('btn-next-hour');
+
+  const ledgerOverlay = document.getElementById('ledger-overlay');
+  const ledgerBodyEl = document.getElementById('ledger-body');
+  const endlessWeatherEl = document.getElementById('endless-weather');
+  const weatherRowEl = document.getElementById('weather-row');
+  const finaleOverlay = document.getElementById('finale-overlay');
+  const finStatsEl = document.getElementById('fin-stats');
+
+  // Persistent State
+  let S = {
+    hour: 1,
+    visitIdx: 0,
+    endless: false,
+    endlessIdx: 0,
+    weatherId: 'drizzle',
+    discovered: [],
+    keepsakes: ['noren'],
+    guestsServed: {},
+    cupsServed: 0,
+    delightedCups: 0,
+    finishedCampaign: false
+  };
+
+  let selectedTea = null;
+  let selectedAccents = [];
+  let steep = 0;
+  let isPouring = false;
+  let pourStartMs = 0;
+  let guestPhase = 'ordering';
+  let guestAnimT = 0;
+  let lastRating = 0;
+  let activeOrder = null;
+  let ledgerTab = 'blends';
+  let animTime = 0;
+  let lastTs = 0;
+  let toastTimer = 0;
+  let sunshowerMode = false;
+
+  let cupSlide = null;
+  let petalParticles = [];
+  let delightParticles = [];
+
+  const rainDrops = Array.from({ length: 84 }, (_, i) => ({
+    x: ((i * 47) % 100) / 100,
+    y: ((i * 83) % 100) / 100,
+    len: 9 + (i % 4) * 4,
+    spd: 0.9 + (i % 4) * 0.25
+  }));
+  const petals = Array.from({ length: 9 }, (_, i) => ({
+    x: ((i * 61) % 100) / 100,
+    y: ((i * 39) % 100) / 100,
+    vx: 0.03 + (i % 3) * 0.015,
+    vy: 0.07 + (i % 2) * 0.03,
+    ph: i * 1.1
+  }));
+  const ripples = [
+    { x: 0.28, y: 0.86, t: 0.1 },
+    { x: 0.68, y: 0.88, t: 0.55 }
+  ];
+
+  // Helpers
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const hexToRgb = (hex) => {
+    const h = hex.replace('#', '');
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  };
+  const rgbStr = (arr, a = 1) => `rgba(${Math.round(arr[0])},${Math.round(arr[1])},${Math.round(arr[2])},${a})`;
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('on'), 3000);
+  }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); } catch {}
+  }
+  function loadState() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      return raw && typeof raw.hour === 'number' ? raw : null;
+    } catch { return null; }
+  }
+
+  // Web Audio
+  let ac = null;
+  let soundOn = false;
+  let rainGain = null;
+  let rainStarted = false;
+  let chordTimer = 0;
+  let chordStep = 0;
+  const CHORDS = [
+    [293.66, 369.99, 440.00, 523.25],
+    [246.94, 293.66, 369.99, 440.00],
+    [220.00, 261.63, 329.63, 392.00],
+    [261.63, 329.63, 392.00, 493.88]
+  ];
+
+  function ensureAudio() {
+    if (!soundOn) return null;
+    if (!ac) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      ac = new Ctx();
+    }
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    if (!rainStarted && ac) startRainBed();
+    return ac;
+  }
+
+  function startRainBed() {
+    if (!ac || rainStarted) return;
+    rainStarted = true;
+    const len = ac.sampleRate * 4;
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b = (b + 0.03 * w) / 1.03;
+      d[i] = w * 0.25 + b * 1.3;
+    }
+    const blend = Math.floor(ac.sampleRate * 0.15);
+    for (let i = 0; i < blend; i++) {
+      const j = len - blend + i;
+      const k = i / blend;
+      d[j] = d[j] * (1 - k) + d[i] * k;
+    }
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const hp = ac.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 340;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1750;
+
+    rainGain = ac.createGain();
+    rainGain.gain.value = soundOn ? 0.035 : 0;
+
+    src.connect(hp);
+    hp.connect(lp);
+    lp.connect(rainGain);
+    rainGain.connect(ac.destination);
+    src.start();
+  }
+
+  function updateSoundBtn() {
+    btnSound.textContent = soundOn ? '🔊' : '🔇';
+    if (rainGain && ac) {
+      rainGain.gain.setTargetAtTime(soundOn ? 0.035 : 0, ac.currentTime, 0.25);
+    }
+  }
+
+  function playNote(freq, dur, type = 'sine', vol = 0.04, delay = 0, endFreq = null) {
+    if (!soundOn) return;
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio) return;
+    const now = ctxAudio.currentTime + delay;
+    const osc = ctxAudio.createOscillator();
+    const g = ctxAudio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(g);
+    g.connect(ctxAudio.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.04);
+  }
+
+  function tickMusic(dt) {
+    if (!soundOn || !ac) return;
+    chordTimer -= dt;
+    if (chordTimer > 0) return;
+    chordTimer = 3.2;
+    const chord = CHORDS[chordStep % CHORDS.length];
+    const hasFurin = S.keepsakes.includes('furin');
+    chord.forEach((f, i) => {
+      playNote(f, 2.5, 'sine', 0.013, i * 0.07);
+    });
+    if (hasFurin && chordStep % 2 === 0) {
+      playNote(1567.98, 0.7, 'sine', 0.012, 0.4);
+    }
+    chordStep++;
+  }
+
+  function playCaddyClink() {
+    playNote(920, 0.14, 'triangle', 0.035, 0);
+    playNote(1380, 0.11, 'sine', 0.022, 0.03);
+  }
+  function playPourTick(st) {
+    playNote(280 + st * 280, 0.12, 'sine', 0.018, 0);
+  }
+  function playServeSlide() {
+    playNote(360, 0.22, 'sine', 0.03, 0, 520);
+  }
+  function playDelightChime(rating) {
+    if (rating === 3) {
+      playNote(587.33, 0.34, 'triangle', 0.048, 0.05);
+      playNote(739.99, 0.34, 'triangle', 0.048, 0.15);
+      playNote(880.00, 0.55, 'triangle', 0.052, 0.25);
+    } else if (rating === 2) {
+      playNote(493.88, 0.3, 'triangle', 0.04, 0.05);
+      playNote(659.25, 0.42, 'triangle', 0.042, 0.17);
+    } else {
+      playNote(440, 0.35, 'sine', 0.035, 0.08);
+    }
+  }
+  function playMorningBirds() {
+    [1480, 1760, 1568, 2093].forEach((f, i) => {
+      playNote(f, 0.18, 'sine', 0.024, 0.15 + i * 0.22, f * 1.18);
+    });
+  }
+
+  // Sizing
+  let sW = 600, sH = 400, pW = 110, pH = 96, dpr = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const sr = sceneCanvas.parentElement.getBoundingClientRect();
+    sW = Math.max(200, sr.width);
+    sH = Math.max(160, sr.height);
+    sceneCanvas.width = Math.round(sW * dpr);
+    sceneCanvas.height = Math.round(sH * dpr);
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const pr = potCanvas.getBoundingClientRect();
+    pW = Math.max(80, pr.width || 110);
+    pH = Math.max(70, pr.height || 96);
+    potCanvas.width = Math.round(pW * dpr);
+    potCanvas.height = Math.round(pH * dpr);
+    pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+
+  // Brewing Logic
+  function getSteepName(v) {
+    if (v <= 0.12) return 'Empty';
+    if (v < 0.45) return 'Light';
+    if (v < 0.80) return 'Balanced';
+    return 'Rich';
+  }
+
+  function getBrewColor() {
+    if (!selectedTea) return [185, 205, 195];
+    const base = hexToRgb(selectedTea.color);
+    let r = base[0], g = base[1], b = base[2];
+    selectedAccents.forEach((aid) => {
+      const a = ACCENTS.find((x) => x.id === aid);
+      if (a) {
+        const acCol = hexToRgb(a.color);
+        r = lerp(r, acCol[0], aid === 'cream' ? 0.36 : 0.22);
+        g = lerp(g, acCol[1], aid === 'cream' ? 0.36 : 0.22);
+        b = lerp(b, acCol[2], aid === 'cream' ? 0.36 : 0.22);
+      }
+    });
+    const depth = clamp(steep, 0.15, 1);
+    return [lerp(235, r, depth), lerp(235, g, depth), lerp(225, b, depth)];
+  }
+
+  function findMatchingSignature() {
+    if (!selectedTea || steep <= 0.12) return null;
+    const stName = getSteepName(steep);
+    const accSorted = [...selectedAccents].sort().join('+');
+    return SIGNATURES.find((sig) => {
+      const sigAcc = [...sig.accents].sort().join('+');
+      return sig.tea === selectedTea.id && sigAcc === accSorted && sig.steep.includes(stName);
+    }) || null;
+  }
+
+  function clearPot() {
+    selectedTea = null;
+    selectedAccents = [];
+    steep = 0;
+    isPouring = false;
+    updateBrewUI();
+  }
+
+  function stepPour() {
+    if (!selectedTea || guestPhase !== 'ordering') return;
+    if (steep < 0.32) steep = 0.34;
+    else if (steep < 0.65) steep = 0.66;
+    else if (steep < 0.90) steep = 0.92;
+    else steep = 0.34;
+    playPourTick(steep);
+    updateBrewUI();
+  }
+
+  function renderBrewGrids() {
+    const curHr = S.endless ? 5 : S.hour;
+    teaGridEl.innerHTML = TEAS.map((t) => {
+      const locked = curHr < t.unlockHr;
+      const on = selectedTea && selectedTea.id === t.id;
+      return `<button class="choice-btn ${on ? 'on' : ''}" data-tea="${t.id}" ${locked ? 'disabled' : ''}>
+        <div class="choice-top">
+          <span class="swatch" style="background:${t.color}"></span>
+          <span>${locked ? '🔒 ' + t.name : t.name}</span>
+        </div>
+        <div class="choice-tags">${locked ? 'Unlocks Hour 4' : t.tags.join(' · ')}</div>
+      </button>`;
+    }).join('');
+
+    teaGridEl.querySelectorAll('[data-tea]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (guestPhase !== 'ordering') return;
+        const t = TEAS.find((x) => x.id === btn.dataset.tea);
+        if (!t) return;
+        selectedTea = t;
+        ensureAudio();
+        playCaddyClink();
+        updateBrewUI();
+      });
+    });
+
+    accentGridEl.innerHTML = ACCENTS.map((a) => {
+      const on = selectedAccents.includes(a.id);
+      return `<button class="choice-btn ${on ? 'on' : ''}" data-acc="${a.id}">
+        <div class="choice-top">
+          <span class="swatch" style="background:${a.color}"></span>
+          <span>${a.name}</span>
+        </div>
+        <div class="choice-tags">${a.tags.join(' · ')}</div>
+      </button>`;
+    }).join('');
+
+    accentGridEl.querySelectorAll('[data-acc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (guestPhase !== 'ordering') return;
+        const id = btn.dataset.acc;
+        ensureAudio();
+        playCaddyClink();
+        if (selectedAccents.includes(id)) {
+          selectedAccents = selectedAccents.filter((x) => x !== id);
+        } else {
+          if (selectedAccents.length >= 2) selectedAccents.shift();
+          selectedAccents.push(id);
+        }
+        updateBrewUI();
+      });
+    });
+  }
+
+  function updateBrewUI() {
+    renderBrewGrids();
+    accentCountEl.textContent = `${selectedAccents.length} / 2 selected`;
+
+    const stName = getSteepName(steep);
+    steepFillEl.style.width = `${Math.round(steep * 100)}%`;
+    steepLabelEl.textContent = steep <= 0.12 ? 'Empty' : `${stName} (${Math.round(steep * 100)}%)`;
+
+    if (!selectedTea) {
+      potTitleEl.textContent = 'Choose a tea base';
+      potTitleEl.classList.remove('is-sig');
+      potNotesEl.textContent = 'Pick leaves and up to two botanicals, then pour to steep.';
+    } else {
+      const sig = findMatchingSignature();
+      const tags = new Set(selectedTea.tags);
+      selectedAccents.forEach((aid) => {
+        const a = ACCENTS.find((x) => x.id === aid);
+        if (a) a.tags.forEach((tg) => tags.add(tg));
+      });
+      if (sig) {
+        potTitleEl.textContent = `茶 ${sig.name}`;
+        potTitleEl.classList.add('is-sig');
+        potNotesEl.textContent = sig.note;
+      } else {
+        potTitleEl.classList.remove('is-sig');
+        const accNames = selectedAccents.map((aid) => ACCENTS.find((x) => x.id === aid)?.name).filter(Boolean);
+        potTitleEl.textContent = accNames.length ? `${selectedTea.name} + ${accNames.join(' & ')}` : selectedTea.name;
+        potNotesEl.textContent = `Notes: ${[...tags].join(' · ')}${steep > 0.12 ? ' · ' + stName + ' steep' : ' · Ready for hot water'}`;
+      }
+    }
+
+    const canBrew = Boolean(selectedTea) && guestPhase === 'ordering';
+    btnPour.disabled = !canBrew;
+    btnServe.disabled = !(canBrew && steep > 0.12);
+    btnClear.disabled = guestPhase !== 'ordering' || (!selectedTea && selectedAccents.length === 0 && steep === 0);
+  }
+
+  // Guest & Hour Progression
+  function getCurrentOrder() {
+    if (!S.endless) {
+      const hr = HOURS[clamp(S.hour - 1, 0, HOURS.length - 1)];
+      return hr.visits[clamp(S.visitIdx, 0, hr.visits.length - 1)];
+    }
+    return ENDLESS_ORDERS[S.endlessIdx % ENDLESS_ORDERS.length];
+  }
+
+  function loadCurrentGuest() {
+    activeOrder = getCurrentOrder();
+    guestPhase = 'ordering';
+    guestAnimT = 0;
+    lastRating = 0;
+    clearPot();
+
+    const g = GUESTS[activeOrder.guest];
+    guestNameEl.textContent = g.name;
+    guestRoleEl.textContent = g.role;
+    ratingBadgeEl.hidden = true;
+    dlgTextEl.textContent = `“${activeOrder.intro}”`;
+
+    craveRowEl.innerHTML = `<span class="crave-lbl">Craves</span>` +
+      activeOrder.tags.map((t) => `<span class="crave-tag">${t}</span>`).join('') +
+      `<span class="crave-tag steep">${activeOrder.steep} steep</span>`;
+
+    btnNext.hidden = true;
+    updateHUD();
+    updateBrewUI();
+  }
+
+  function serveCup() {
+    if (!selectedTea || steep <= 0.12 || guestPhase !== 'ordering') return;
+    ensureAudio();
+    playServeSlide();
+
+    const brewedTags = new Set(selectedTea.tags);
+    selectedAccents.forEach((aid) => {
+      const a = ACCENTS.find((x) => x.id === aid);
+      if (a) a.tags.forEach((tg) => brewedTags.add(tg));
+    });
+
+    const wanted = activeOrder.tags;
+    let matches = 0;
+    wanted.forEach((t) => { if (brewedTags.has(t)) matches++; });
+    const stName = getSteepName(steep);
+    const steepMatch = stName === activeOrder.steep;
+    const steepClose =
+      (activeOrder.steep === 'Light' && stName === 'Balanced') ||
+      (activeOrder.steep === 'Rich' && stName === 'Balanced') ||
+      (activeOrder.steep === 'Balanced' && (stName === 'Light' || stName === 'Rich'));
+
+    let rating = 1;
+    if (matches >= wanted.length && steepMatch) rating = 3;
+    else if (matches >= 1 && (steepMatch || steepClose || matches >= wanted.length)) rating = 2;
+    if (matches >= wanted.length && steepClose && findMatchingSignature()) rating = 3;
+
+    lastRating = rating;
+    guestPhase = 'served';
+    S.cupsServed++;
+    if (rating === 3) S.delightedCups++;
+    S.guestsServed[activeOrder.guest] = (S.guestsServed[activeOrder.guest] || 0) + 1;
+
+    const sig = findMatchingSignature();
+    if (sig && !S.discovered.includes(sig.id)) {
+      S.discovered.push(sig.id);
+      showToast(`茶 Signature blend discovered: ${sig.name}`);
+    }
+
+    const col = getBrewColor();
+    cupSlide = { t: 0, color: col, rating };
+    playDelightChime(rating);
+
+    if (rating === 3) {
+      for (let i = 0; i < 8; i++) {
+        delightParticles.push({
+          x: 0.48 + (Math.random() - 0.5) * 0.12,
+          y: 0.54 + (Math.random() - 0.5) * 0.06,
+          vx: (Math.random() - 0.5) * 0.04,
+          vy: -0.06 - Math.random() * 0.05,
+          life: 1.4,
+          sym: i % 2 === 0 ? '✿' : '✦'
+        });
+      }
+    }
+
+    const starsText = rating === 3 ? '★★★ Delighted' : rating === 2 ? '★★ Warmly Received' : '★ Curious Sip';
+    ratingBadgeEl.textContent = starsText;
+    ratingBadgeEl.hidden = false;
+
+    const line = activeOrder.react
+      ? activeOrder.react[rating]
+      : (rating === 3
+        ? `Just what the rain asked for. Thank you, my friend.`
+        : rating === 2
+        ? `Warm and comforting. Your kettle always hits the mark.`
+        : `An unexpected steep, yet warm in the hands.`);
+
+    dlgTextEl.textContent = `“${line}”`;
+    craveRowEl.innerHTML = sig
+      ? `<span class="crave-lbl">Served</span><span class="crave-tag">${sig.name}</span>`
+      : `<span class="crave-lbl">Served</span><span class="crave-tag">${selectedTea.name} · ${stName}</span>`;
+
+    btnNext.hidden = false;
+    btnNext.textContent = (!S.endless && S.visitIdx === 1) ? 'Finish Hour →' : 'Next Guest →';
+    saveState();
+    updateHUD();
+    updateBrewUI();
+  }
+
+  function advanceAfterGuest() {
+    if (S.endless) {
+      S.endlessIdx++;
+      saveState();
+      loadCurrentGuest();
+      return;
+    }
+
+    if (S.visitIdx === 0) {
+      S.visitIdx = 1;
+      saveState();
+      loadCurrentGuest();
+      return;
+    }
+
+    const hr = HOURS[S.hour - 1];
+    const ks = KEEPSAKES.find((k) => k.hr === S.hour);
+    if (ks && !S.keepsakes.includes(ks.id)) {
+      S.keepsakes.push(ks.id);
+    }
+    saveState();
+    updateHUD();
+
+    if (S.hour >= HOURS.length) {
+      sunshowerMode = true;
+      S.finishedCampaign = true;
+      saveState();
+      playMorningBirds();
+      openFinale();
+      return;
+    }
+
+    hrEyebrowEl.textContent = `Hour ${hr.num} Complete · ${hr.title}`;
+    hrDescEl.textContent = hr.rewardDesc;
+    if (ks) {
+      hrKeepsakeCardEl.innerHTML = `<div class="ledger-item-top"><b class="seal-title">${ks.icon} ${ks.name}</b><span>Placed in Teahouse</span></div><div>${ks.desc}</div>`;
+    }
+    btnNextHour.textContent = `Begin Hour ${S.hour + 1}`;
+    hourOverlay.classList.add('open');
+  }
+
+  function openFinale() {
+    finStatsEl.innerHTML = `
+      <div class="stat-box"><div class="stat-lbl">Cups Brewed</div><div class="stat-val">${S.cupsServed}</div></div>
+      <div class="stat-box"><div class="stat-lbl">Delighted Guests</div><div class="stat-val">${S.delightedCups} ★★★</div></div>
+      <div class="stat-box"><div class="stat-lbl">Signature Blends</div><div class="stat-val">${S.discovered.length} / ${SIGNATURES.length}</div></div>
+      <div class="stat-box"><div class="stat-lbl">Keepsakes</div><div class="stat-val">${S.keepsakes.length} / ${KEEPSAKES.length}</div></div>
+    `;
+    finaleOverlay.classList.add('open');
+  }
+
+  function updateHUD() {
+    if (S.endless) {
+      const wx = ENDLESS_WEATHERS.find((w) => w.id === S.weatherId) || ENDLESS_WEATHERS[0];
+      hudHour.textContent = `🎋 Endless · ${wx.name}`;
+    } else {
+      const hr = HOURS[clamp(S.hour - 1, 0, HOURS.length - 1)];
+      hudHour.textContent = `🌿 ${hr.title} · ${S.visitIdx + 1}/2`;
+    }
+    hudSigs.textContent = `🍵 ${S.discovered.length}/${SIGNATURES.length}`;
+  }
+
+  // Ledger Modal
+  function renderLedger() {
+    endlessWeatherEl.hidden = !S.endless;
+    if (S.endless) {
+      weatherRowEl.innerHTML = ENDLESS_WEATHERS.map((w) =>
+        `<button class="wx-btn ${S.weatherId === w.id ? 'on' : ''}" data-wx="${w.id}">${w.name}</button>`
+      ).join('');
+      weatherRowEl.querySelectorAll('[data-wx]').forEach((b) => {
+        b.addEventListener('click', () => {
+          S.weatherId = b.dataset.wx;
+          sunshowerMode = S.weatherId === 'sunshower';
+          saveState();
+          updateHUD();
+          renderLedger();
+        });
+      });
+    }
+
+    if (ledgerTab === 'blends') {
+      ledgerBodyEl.innerHTML = SIGNATURES.map((sig) => {
+        const found = S.discovered.includes(sig.id);
+        const tea = TEAS.find((t) => t.id === sig.tea);
+        const accs = sig.accents.map((id) => ACCENTS.find((a) => a.id === id)?.name).join(' + ');
+        return `<div class="ledger-item ${found ? '' : 'locked'}">
+          <div class="ledger-item-top">
+            <b class="${found ? 'seal-title' : ''}">${found ? '茶 ' + sig.name : '??? Unknown Blend'}</b>
+            <span>${sig.steep.join('/')}</span>
+          </div>
+          <div>${found ? `${tea.name} + ${accs} — ${sig.note}` : `Hint: ${tea.name} + ${accs}`}</div>
+        </div>`;
+      }).join('');
+    } else if (ledgerTab === 'guests') {
+      ledgerBodyEl.innerHTML = Object.entries(GUESTS).map(([id, g]) => {
+        const cnt = S.guestsServed[id] || 0;
+        return `<div class="ledger-item ${cnt ? '' : 'locked'}">
+          <div class="ledger-item-top">
+            <b>${g.name}</b>
+            <span>${cnt ? `${cnt} cup${cnt === 1 ? '' : 's'} served` : 'Not met yet'}</span>
+          </div>
+          <div>${g.role}</div>
+        </div>`;
+      }).join('');
+    } else {
+      ledgerBodyEl.innerHTML = KEEPSAKES.map((k) => {
+        const got = S.keepsakes.includes(k.id);
+        return `<div class="ledger-item ${got ? '' : 'locked'}">
+          <div class="ledger-item-top">
+            <b>${k.icon} ${got ? k.name : 'Locked Keepsake'}</b>
+            <span>${k.hr === 0 ? 'Starting' : 'Hour ' + k.hr}</span>
+          </div>
+          <div>${got ? k.desc : 'Keep brewing through rainy hours to unlock.'}</div>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  function startNewDay() {
+    S = {
+      hour: 1,
+      visitIdx: 0,
+      endless: false,
+      endlessIdx: 0,
+      weatherId: 'drizzle',
+      discovered: [],
+      keepsakes: ['noren'],
+      guestsServed: {},
+      cupsServed: 0,
+      delightedCups: 0,
+      finishedCampaign: false
+    };
+    sunshowerMode = false;
+    saveState();
+    titleOverlay.classList.remove('open');
+    hourOverlay.classList.remove('open');
+    ledgerOverlay.classList.remove('open');
+    finaleOverlay.classList.remove('open');
+    loadCurrentGuest();
+  }
+
+  // Bright Watercolor Hinoki & Bamboo-Garden Scene Renderer
+  function getActiveWeather() {
+    if (sunshowerMode) {
+      return ENDLESS_WEATHERS[3];
+    }
+    if (S.endless) {
+      return ENDLESS_WEATHERS.find((w) => w.id === S.weatherId) || ENDLESS_WEATHERS[0];
+    }
+    return HOURS[clamp(S.hour - 1, 0, HOURS.length - 1)];
+  }
+
+  function drawScene() {
+    const w = sW, h = sH;
+    const wx = getActiveWeather();
+    sctx.clearRect(0, 0, w, h);
+
+    // Bright pale hinoki interior plaster/wood walls
+    const wallGrad = sctx.createLinearGradient(0, 0, 0, h);
+    wallGrad.addColorStop(0, '#efe6d5');
+    wallGrad.addColorStop(0.72, '#e4d6be');
+    wallGrad.addColorStop(1, '#d2be9e');
+    sctx.fillStyle = wallGrad;
+    sctx.fillRect(0, 0, w, h);
+
+    // Shoji rice-paper side screens
+    const winW = Math.min(w * 0.74, 580);
+    const winH = Math.min(h * 0.64, 320);
+    const winX = (w - winW) * 0.5;
+    const winY = Math.max(44, h * 0.11);
+
+    sctx.strokeStyle = '#c8a67d';
+    sctx.lineWidth = 2;
+    for (let sx = 18; sx < winX - 12; sx += 28) {
+      sctx.strokeRect(sx, winY + 8, 22, winH - 12);
+    }
+    for (let sx = winX + winW + 12; sx < w - 28; sx += 28) {
+      sctx.strokeRect(sx, winY + 8, 22, winH - 12);
+    }
+
+    // Garden View Clipped to Wide Opening
+    sctx.save();
+    sctx.beginPath();
+    sctx.roundRect(winX, winY, winW, winH, 5);
+    sctx.clip();
+
+    const sky = sctx.createLinearGradient(0, winY, 0, winY + winH);
+    sky.addColorStop(0, wx.skyTop);
+    sky.addColorStop(1, wx.skyBot);
+    sctx.fillStyle = sky;
+    sctx.fillRect(winX, winY, winW, winH);
+
+    // Soft distant mossy hills
+    sctx.fillStyle = wx.hill;
+    sctx.globalAlpha = 0.48;
+    sctx.beginPath();
+    sctx.moveTo(winX, winY + winH);
+    for (let x = 0; x <= winW; x += 14) {
+      const hy = winY + winH * 0.68 - Math.sin(x * 0.015) * 18 - Math.cos(x * 0.03) * 8;
+      sctx.lineTo(winX + x, hy);
+    }
+    sctx.lineTo(winX + winW, winY + winH);
+    sctx.closePath();
+    sctx.fill();
+    sctx.globalAlpha = 1;
+
+    // Watercolor swaying bamboo stalks
+    const stalks = [0.09, 0.16, 0.25, 0.74, 0.83, 0.91];
+    stalks.forEach((rx, idx) => {
+      const bx = winX + winW * rx;
+      const sway = Math.sin(animTime * 1.1 + idx * 0.9) * (3 + (idx % 2) * 2);
+      sctx.strokeStyle = wx.bamboo;
+      sctx.lineWidth = idx % 2 === 0 ? 5.5 : 4;
+      sctx.globalAlpha = idx % 2 === 0 ? 0.68 : 0.45;
+      sctx.beginPath();
+      sctx.moveTo(bx, winY + winH);
+      sctx.quadraticCurveTo(bx + sway * 0.5, winY + winH * 0.5, bx + sway, winY - 8);
+      sctx.stroke();
+
+      // Bamboo nodes & soft leaves
+      for (let k = 1; k <= 3; k++) {
+        const ly = winY + winH * (0.22 * k);
+        const lx = bx + sway * (1 - 0.22 * k);
+        sctx.fillStyle = wx.bamboo;
+        sctx.beginPath();
+        sctx.ellipse(lx + (k % 2 ? 10 : -10), ly, 10, 3.2, k % 2 ? -0.35 : 0.35, 0, Math.PI * 2);
+        sctx.fill();
+      }
+    });
+    sctx.globalAlpha = 1;
+
+    // Mossy garden bank & stone lantern (toro)
+    sctx.fillStyle = '#6c8d6f';
+    sctx.beginPath();
+    sctx.ellipse(winX + winW * 0.22, winY + winH * 0.92, winW * 0.28, 28, 0, 0, Math.PI * 2);
+    sctx.ellipse(winX + winW * 0.82, winY + winH * 0.94, winW * 0.25, 24, 0, 0, Math.PI * 2);
+    sctx.fill();
+
+    // Stone garden lantern
+    const tx = winX + winW * 0.18;
+    const ty = winY + winH * 0.84;
+    sctx.fillStyle = '#9aa096';
+    sctx.fillRect(tx - 5, ty - 22, 10, 22);
+    sctx.fillStyle = '#fff0c2';
+    sctx.fillRect(tx - 4, ty - 29, 8, 7);
+    sctx.fillStyle = '#899085';
+    sctx.beginPath();
+    sctx.moveTo(tx - 12, ty - 29);
+    sctx.lineTo(tx, ty - 38);
+    sctx.lineTo(tx + 12, ty - 29);
+    sctx.closePath();
+    sctx.fill();
+
+    // Garden pond ripples
+    ripples.forEach((rp) => {
+      const rx = winX + rp.x * winW;
+      const ry = winY + rp.y * winH;
+      const prog = (rp.t + animTime * 0.45) % 1;
+      sctx.strokeStyle = `rgba(255, 255, 255, ${(1 - prog) * 0.55})`;
+      sctx.lineWidth = 1.4;
+      sctx.beginPath();
+      sctx.ellipse(rx, ry, 5 + prog * 18, 2 + prog * 6, 0, 0, Math.PI * 2);
+      sctx.stroke();
+    });
+
+    // Floating petals in rain
+    sctx.fillStyle = 'rgba(244, 198, 200, 0.78)';
+    petals.forEach((pt) => {
+      const px = winX + pt.x * winW;
+      const py = winY + pt.y * winH;
+      sctx.beginPath();
+      sctx.ellipse(px, py, 3, 1.8, animTime + pt.ph, 0, Math.PI * 2);
+      sctx.fill();
+    });
+
+    // Soft silver rain streaks
+    sctx.strokeStyle = sunshowerMode ? 'rgba(255, 250, 225, 0.65)' : 'rgba(245, 252, 255, 0.52)';
+    sctx.lineWidth = 1.2;
+    for (let i = 0; i < wx.rainAmt; i++) {
+      const rd = rainDrops[i % rainDrops.length];
+      const rx = winX + rd.x * winW;
+      const ry = winY + rd.y * winH;
+      sctx.beginPath();
+      sctx.moveTo(rx, ry);
+      sctx.lineTo(rx - 3, ry + rd.len);
+      sctx.stroke();
+    }
+
+    // Golden sunshower beams
+    if (sunshowerMode) {
+      const beamG = sctx.createLinearGradient(winX, winY, winX + winW * 0.75, winY + winH);
+      beamG.addColorStop(0, 'rgba(255, 236, 178, 0.42)');
+      beamG.addColorStop(1, 'rgba(255, 230, 160, 0)');
+      sctx.fillStyle = beamG;
+      sctx.beginPath();
+      sctx.moveTo(winX, winY);
+      sctx.lineTo(winX + winW * 0.48, winY);
+      sctx.lineTo(winX + winW * 0.9, winY + winH);
+      sctx.lineTo(winX + winW * 0.22, winY + winH);
+      sctx.closePath();
+      sctx.fill();
+    }
+
+    sctx.restore();
+
+    // Hinoki Wood Frame & Shoji Crossbars
+    sctx.strokeStyle = '#b48a5e';
+    sctx.lineWidth = 7;
+    sctx.strokeRect(winX, winY, winW, winH);
+    sctx.lineWidth = 2.5;
+    for (let c = 1; c < 4; c++) {
+      const lx = winX + (winW * c) / 4;
+      sctx.beginPath();
+      sctx.moveTo(lx, winY);
+      sctx.lineTo(lx, winY + winH);
+      sctx.stroke();
+    }
+    // Tatami / hinoki sill
+    sctx.fillStyle = '#c89f72';
+    sctx.fillRect(winX - 8, winY + winH, winW + 16, 10);
+
+    // Keepsake 0: Indigo Noren Curtain along top of window
+    if (S.keepsakes.includes('noren')) {
+      const panels = 4;
+      const pw = (winW - 12) / panels;
+      for (let i = 0; i < panels; i++) {
+        const nx = winX + 6 + i * pw;
+        const sway = Math.sin(animTime * 1.4 + i) * 1.5;
+        sctx.fillStyle = '#334e68';
+        sctx.beginPath();
+        sctx.moveTo(nx + 2, winY + 2);
+        sctx.lineTo(nx + pw - 2, winY + 2);
+        sctx.lineTo(nx + pw - 2 + sway, winY + 26);
+        sctx.lineTo(nx + 2 + sway, winY + 26);
+        sctx.closePath();
+        sctx.fill();
+      }
+    }
+
+    // Keepsake 1: Sleeping Ginger Cat on sill
+    if (S.keepsakes.includes('cat')) {
+      const cx = winX + 40;
+      const cy = winY + winH - 2;
+      const breath = Math.sin(animTime * 2) * 1;
+      sctx.fillStyle = '#d98348';
+      sctx.beginPath();
+      sctx.ellipse(cx, cy - 6, 15, 8 + breath * 0.4, 0, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.fillStyle = '#f2d9b8';
+      sctx.beginPath();
+      sctx.arc(cx + 12, cy - 10, 6.2, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.fillStyle = '#d98348';
+      sctx.beginPath();
+      sctx.moveTo(cx + 8, cy - 15); sctx.lineTo(cx + 10, cy - 21); sctx.lineTo(cx + 13, cy - 16);
+      sctx.moveTo(cx + 14, cy - 16); sctx.lineTo(cx + 17, cy - 21); sctx.lineTo(cx + 18, cy - 14);
+      sctx.fill();
+    }
+
+    // Keepsake 2: Glass Furin Wind Chime
+    if (S.keepsakes.includes('furin')) {
+      const fx = winX + winW - 44;
+      const sw = Math.sin(animTime * 2.5) * 4;
+      sctx.strokeStyle = '#6c9db0';
+      sctx.lineWidth = 1.5;
+      sctx.beginPath();
+      sctx.moveTo(fx, winY + 4);
+      sctx.lineTo(fx + sw, winY + 26);
+      sctx.stroke();
+      sctx.fillStyle = 'rgba(170, 224, 240, 0.78)';
+      sctx.beginPath();
+      sctx.arc(fx + sw, winY + 28, 7.5, Math.PI, 0);
+      sctx.fill();
+      sctx.fillStyle = '#c04d34';
+      sctx.fillRect(fx + sw * 1.3 - 3, winY + 35, 6, 15);
+    }
+
+    // Keepsake 4: Painted Vermilion Paper Parasol leaning on right wall
+    if (S.keepsakes.includes('parasol')) {
+      const px = Math.min(w - 30, winX + winW + 20);
+      const py = winY + winH;
+      sctx.strokeStyle = '#734f35';
+      sctx.lineWidth = 2.5;
+      sctx.beginPath();
+      sctx.moveTo(px - 6, py);
+      sctx.lineTo(px + 10, py - 46);
+      sctx.stroke();
+      sctx.fillStyle = '#c04d34';
+      sctx.beginPath();
+      sctx.moveTo(px + 10, py - 48);
+      sctx.lineTo(px - 10, py - 24);
+      sctx.lineTo(px + 18, py - 22);
+      sctx.closePath();
+      sctx.fill();
+    }
+
+    // Keepsake 5: Porcelain Camellia Vase on sill
+    if (S.keepsakes.includes('camellia')) {
+      const vx = winX + winW * 0.8;
+      const vy = winY + winH - 2;
+      sctx.fillStyle = '#e7efe9';
+      sctx.strokeStyle = '#8aa899';
+      sctx.lineWidth = 1.5;
+      sctx.fillRect(vx - 6, vy - 15, 12, 15);
+      sctx.strokeRect(vx - 6, vy - 15, 12, 15);
+      sctx.fillStyle = '#c94c48';
+      sctx.beginPath();
+      sctx.arc(vx, vy - 19, 5.5, 0, Math.PI * 2);
+      sctx.fill();
+    }
+
+    // Pale Hinoki Wood Countertop
+    const counterY = h * 0.76;
+    const cGrad = sctx.createLinearGradient(0, counterY, 0, h);
+    cGrad.addColorStop(0, '#d9b58a');
+    cGrad.addColorStop(0.22, '#c89f72');
+    cGrad.addColorStop(1, '#ae8356');
+    sctx.fillStyle = cGrad;
+    sctx.fillRect(0, counterY, w, h - counterY);
+    sctx.fillStyle = 'rgba(255, 250, 240, 0.35)';
+    sctx.fillRect(0, counterY, w, 2);
+
+    // Cast-iron Kettle on left counter
+    const kX = Math.max(46, winX * 0.52);
+    const kY = counterY - 3;
+    sctx.fillStyle = '#2d3136';
+    sctx.beginPath();
+    sctx.ellipse(kX, kY - 10, 18, 12, 0, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.strokeStyle = '#3f454d';
+    sctx.lineWidth = 3;
+    sctx.beginPath();
+    sctx.arc(kX, kY - 18, 13, Math.PI, 0);
+    sctx.stroke();
+    for (let s = 0; s < 3; s++) {
+      const t = (animTime * 0.55 + s * 0.33) % 1;
+      sctx.fillStyle = `rgba(255, 255, 255, ${(1 - t) * 0.45})`;
+      sctx.beginPath();
+      sctx.arc(kX + 14 + Math.sin(animTime * 2 + s) * 3, kY - 18 - t * 26, 3 + t * 5, 0, Math.PI * 2);
+      sctx.fill();
+    }
+
+    // Keepsake 3: Moss Bonsai on right counter
+    if (S.keepsakes.includes('bonsai')) {
+      const bx = Math.min(w - 44, winX + winW + 18);
+      const by = counterY - 2;
+      sctx.fillStyle = '#755342';
+      sctx.fillRect(bx - 12, by - 10, 24, 10);
+      sctx.strokeStyle = '#53392a';
+      sctx.lineWidth = 4;
+      sctx.beginPath();
+      sctx.moveTo(bx, by - 10);
+      sctx.quadraticCurveTo(bx - 6, by - 22, bx + 4, by - 28);
+      sctx.stroke();
+      sctx.fillStyle = '#4e835f';
+      sctx.beginPath();
+      sctx.ellipse(bx + 4, by - 31, 14, 7, 0, 0, Math.PI * 2);
+      sctx.ellipse(bx - 7, by - 24, 9, 5, 0, 0, Math.PI * 2);
+      sctx.fill();
+    }
+
+    // Guest sitting at the counter
+    if (activeOrder) {
+      drawGuest(w * 0.5, counterY, GUESTS[activeOrder.guest]);
+    }
+
+    // Sliding ceramic teacup
+    if (cupSlide) {
+      const k = clamp(cupSlide.t, 0, 1);
+      const ease = 1 - Math.pow(1 - k, 3);
+      const cx = lerp(w * 0.68, w * 0.5, ease);
+      const cy = lerp(h * 0.9, counterY + 12, ease);
+      drawCeramicCup(cx, cy, cupSlide.color);
+    } else if (guestPhase === 'served') {
+      drawCeramicCup(w * 0.5, counterY + 12, getBrewColor());
+    }
+
+    // Delight sparkles/flowers
+    for (const p of delightParticles) {
+      sctx.font = '700 15px system-ui, sans-serif';
+      sctx.textAlign = 'center';
+      sctx.fillStyle = `rgba(192, 77, 52, ${clamp(p.life, 0, 1)})`;
+      sctx.fillText(p.sym, p.x * w, p.y * h);
+    }
+  }
+
+  function drawGuest(gx, counterY, g) {
+    const enter = clamp(guestAnimT / 0.55, 0, 1);
+    const slideY = (1 - Math.pow(1 - enter, 3)) * 18;
+    const bob = Math.sin(animTime * 1.9) * 1.5;
+    const y = counterY + slideY + bob;
+    const sc = clamp(sH / 320, 0.72, 1.15);
+
+    sctx.save();
+    sctx.translate(gx, y);
+    sctx.scale(sc, sc);
+
+    // Shoulders & Coat
+    sctx.fillStyle = g.coat;
+    sctx.beginPath();
+    sctx.moveTo(-48, 2);
+    sctx.quadraticCurveTo(-44, -44, 0, -48);
+    sctx.quadraticCurveTo(44, -44, 48, 2);
+    sctx.closePath();
+    sctx.fill();
+
+    // Scarf / Apron collar
+    sctx.fillStyle = g.scarf;
+    sctx.beginPath();
+    sctx.ellipse(0, -44, 24, 9, 0, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.fillRect(-10, -44, 14, 24);
+
+    // Head
+    sctx.fillStyle = g.skin;
+    sctx.beginPath();
+    sctx.arc(0, -68, 21, 0, Math.PI * 2);
+    sctx.fill();
+
+    // Hair / Accessories
+    sctx.fillStyle = g.hair;
+    sctx.beginPath();
+    sctx.arc(0, -72, 22, Math.PI, 0);
+    sctx.fill();
+
+    if (g.hat === 'headscarf') {
+      sctx.fillStyle = '#476b8f';
+      sctx.beginPath();
+      sctx.arc(0, -75, 22, Math.PI, 0);
+      sctx.fill();
+    } else if (g.hat === 'beret') {
+      sctx.fillStyle = '#587860';
+      sctx.beginPath();
+      sctx.ellipse(-4, -88, 22, 8, -0.18, 0, Math.PI * 2);
+      sctx.fill();
+    } else if (g.hat === 'bun') {
+      sctx.fillStyle = g.hair;
+      sctx.beginPath();
+      sctx.arc(0, -92, 9, 0, Math.PI * 2);
+      sctx.fill();
+    } else if (g.hat === 'pin') {
+      sctx.fillStyle = '#c04d34';
+      sctx.beginPath();
+      sctx.arc(14, -82, 4, 0, Math.PI * 2);
+      sctx.fill();
+    }
+
+    // Eyes
+    const blink = (animTime % 4.5) > 4.35;
+    sctx.strokeStyle = '#2a231c';
+    sctx.fillStyle = '#2a231c';
+    sctx.lineWidth = 2;
+    if (guestPhase === 'served' && lastRating >= 2) {
+      [-7, 7].forEach((ex) => {
+        sctx.beginPath();
+        sctx.arc(ex, -67, 3.2, Math.PI, 0);
+        sctx.stroke();
+      });
+      sctx.fillStyle = 'rgba(214, 108, 92, 0.42)';
+      sctx.beginPath();
+      sctx.ellipse(-12, -62, 4, 2.2, 0, 0, Math.PI * 2);
+      sctx.ellipse(12, -62, 4, 2.2, 0, 0, Math.PI * 2);
+      sctx.fill();
+    } else if (blink) {
+      sctx.beginPath();
+      sctx.moveTo(-10, -68); sctx.lineTo(-4, -68);
+      sctx.moveTo(4, -68); sctx.lineTo(10, -68);
+      sctx.stroke();
+    } else {
+      sctx.beginPath();
+      sctx.arc(-7, -68, 2.2, 0, Math.PI * 2);
+      sctx.arc(7, -68, 2.2, 0, Math.PI * 2);
+      sctx.fill();
+    }
+
+    if (g.hat === 'glasses') {
+      sctx.strokeStyle = '#8b6840';
+      sctx.lineWidth = 1.5;
+      sctx.beginPath();
+      sctx.arc(-7, -68, 5, 0, Math.PI * 2);
+      sctx.arc(7, -68, 5, 0, Math.PI * 2);
+      sctx.moveTo(-2, -68); sctx.lineTo(2, -68);
+      sctx.stroke();
+    }
+
+    // Smile
+    sctx.strokeStyle = '#6c4235';
+    sctx.lineWidth = 1.8;
+    sctx.beginPath();
+    if (guestPhase === 'served') {
+      sctx.arc(0, -60, 4.5, 0.1, Math.PI - 0.1);
+    } else {
+      sctx.moveTo(-3, -59);
+      sctx.quadraticCurveTo(0, -58, 3, -59);
+    }
+    sctx.stroke();
+
+    sctx.restore();
+  }
+
+  function drawCeramicCup(cx, cy, colorArr) {
+    // Wooden coaster
+    sctx.fillStyle = '#9c754b';
+    sctx.beginPath();
+    sctx.ellipse(cx, cy + 5, 16, 4.5, 0, 0, Math.PI * 2);
+    sctx.fill();
+
+    // Celadon stoneware cup
+    sctx.fillStyle = '#e7efe9';
+    sctx.strokeStyle = '#8aa899';
+    sctx.lineWidth = 1.2;
+    sctx.beginPath();
+    sctx.moveTo(cx - 11, cy - 6);
+    sctx.lineTo(cx + 11, cy - 6);
+    sctx.quadraticCurveTo(cx + 9, cy + 5, cx, cy + 5);
+    sctx.quadraticCurveTo(cx - 9, cy + 5, cx - 11, cy - 6);
+    sctx.closePath();
+    sctx.fill();
+    sctx.stroke();
+
+    // Brew liquid
+    sctx.fillStyle = rgbStr(colorArr);
+    sctx.beginPath();
+    sctx.ellipse(cx, cy - 6, 9.5, 3, 0, 0, Math.PI * 2);
+    sctx.fill();
+
+    // Steam
+    for (let i = 0; i < 2; i++) {
+      const t = (animTime * 0.7 + i * 0.5) % 1;
+      sctx.strokeStyle = `rgba(255, 255, 255, ${(1 - t) * 0.65})`;
+      sctx.lineWidth = 1.6;
+      sctx.beginPath();
+      sctx.moveTo(cx - 3 + i * 6, cy - 9 - t * 14);
+      sctx.lineTo(cx - 1 + i * 6 + Math.sin(animTime * 3 + i) * 2, cy - 14 - t * 18);
+      sctx.stroke();
+    }
+  }
+
+  // Light-mode Glass Teapot Preview Renderer
+  function drawTeapot() {
+    const w = pW, h = pH;
+    pctx.clearRect(0, 0, w, h);
+
+    const cx = w * 0.5;
+    const cy = h * 0.58;
+    const r = Math.min(w, h) * 0.31;
+
+    // Bamboo coaster
+    pctx.fillStyle = '#c89f72';
+    pctx.beginPath();
+    pctx.ellipse(cx, cy + r * 0.92, r * 1.05, 5, 0, 0, Math.PI * 2);
+    pctx.fill();
+
+    // Handle & spout in warm sumi-bronze
+    pctx.strokeStyle = '#6c5642';
+    pctx.lineWidth = 4;
+    pctx.beginPath();
+    pctx.arc(cx + r * 0.92, cy, r * 0.45, -Math.PI * 0.45, Math.PI * 0.45);
+    pctx.stroke();
+
+    pctx.fillStyle = '#6c5642';
+    pctx.beginPath();
+    pctx.moveTo(cx - r * 0.85, cy + r * 0.15);
+    pctx.lineTo(cx - r * 1.38, cy - r * 0.35);
+    pctx.lineTo(cx - r * 1.24, cy - r * 0.48);
+    pctx.lineTo(cx - r * 0.75, cy - r * 0.15);
+    pctx.closePath();
+    pctx.fill();
+
+    // Glass body clip
+    pctx.save();
+    pctx.beginPath();
+    pctx.ellipse(cx, cy, r, r * 0.88, 0, 0, Math.PI * 2);
+    pctx.clip();
+
+    pctx.fillStyle = 'rgba(220, 232, 224, 0.35)';
+    pctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    const fillFrac = steep > 0 ? clamp(0.18 + steep * 0.65, 0, 0.84) : 0;
+    if (fillFrac > 0) {
+      const topY = cy + r * 0.88 - fillFrac * (r * 1.76);
+      const col = getBrewColor();
+      pctx.fillStyle = rgbStr(col, 0.92);
+      pctx.beginPath();
+      pctx.moveTo(cx - r, cy + r);
+      for (let x = -r; x <= r; x += 6) {
+        const wave = isPouring ? Math.sin(animTime * 10 + x * 0.2) * 2.2 : Math.sin(animTime * 2 + x * 0.15) * 0.8;
+        pctx.lineTo(cx + x, topY + wave);
+      }
+      pctx.lineTo(cx + r, cy + r);
+      pctx.closePath();
+      pctx.fill();
+    }
+
+    if (selectedTea) {
+      pctx.fillStyle = selectedTea.color;
+      for (let i = 0; i < 6; i++) {
+        const lx = cx - r * 0.45 + i * (r * 0.18);
+        const ly = cy + r * 0.65 - (fillFrac > 0.2 ? Math.abs(Math.sin(animTime * 1.5 + i)) * 8 : 0);
+        pctx.beginPath();
+        pctx.ellipse(lx, ly, 3.5, 1.8, i * 0.6, 0, Math.PI * 2);
+        pctx.fill();
+      }
+    }
+    selectedAccents.forEach((aid, idx) => {
+      const a = ACCENTS.find((x) => x.id === aid);
+      if (!a) return;
+      pctx.fillStyle = a.color;
+      const ax = cx + (idx === 0 ? -r * 0.28 : r * 0.25);
+      const ay = cy + (fillFrac > 0.3 ? r * 0.25 + Math.sin(animTime * 2 + idx) * 3 : r * 0.55);
+      pctx.beginPath();
+      pctx.arc(ax, ay, 4.5, 0, Math.PI * 2);
+      pctx.fill();
+    });
+
+    pctx.restore();
+
+    // Sumi-ink glass outline
+    pctx.strokeStyle = '#5e5041';
+    pctx.lineWidth = 2;
+    pctx.beginPath();
+    pctx.ellipse(cx, cy, r, r * 0.88, 0, 0, Math.PI * 2);
+    pctx.stroke();
+
+    // Bamboo lid
+    pctx.fillStyle = '#c89f72';
+    pctx.strokeStyle = '#5e5041';
+    pctx.lineWidth = 1.4;
+    pctx.beginPath();
+    pctx.ellipse(cx, cy - r * 0.85, r * 0.46, 4.5, 0, 0, Math.PI * 2);
+    pctx.fill();
+    pctx.stroke();
+    pctx.beginPath();
+    pctx.arc(cx, cy - r * 0.98, 4, 0, Math.PI * 2);
+    pctx.fill();
+    pctx.stroke();
+
+    if (isPouring) {
+      pctx.strokeStyle = '#7bb0c9';
+      pctx.lineWidth = 3;
+      pctx.beginPath();
+      pctx.moveTo(cx + 2, 0);
+      pctx.lineTo(cx, cy - r * 0.72);
+      pctx.stroke();
+    }
+
+    if (steep > 0.15) {
+      for (let i = 0; i < 3; i++) {
+        const t = (animTime * 0.65 + i * 0.33) % 1;
+        pctx.fillStyle = `rgba(120, 145, 130, ${(1 - t) * 0.35})`;
+        pctx.beginPath();
+        pctx.arc(cx + Math.sin(animTime * 2.5 + i) * 5, cy - r - 6 - t * 18, 2.5 + t * 3, 0, Math.PI * 2);
+        pctx.fill();
+      }
+    }
+  }
+
+  // Event Wiring
+  btnSound.addEventListener('click', () => {
+    soundOn = !soundOn;
+    if (soundOn) ensureAudio();
+    updateSoundBtn();
+  });
+
+  btnClear.addEventListener('click', () => {
+    ensureAudio();
+    clearPot();
+  });
+
+  let pourTickAudio = 0;
+  btnPour.addEventListener('pointerdown', (e) => {
+    if (btnPour.disabled) return;
+    e.preventDefault();
+    ensureAudio();
+    isPouring = true;
+    pourStartMs = performance.now();
+    btnPour.classList.add('pouring');
+    btnPour.setPointerCapture?.(e.pointerId);
+  });
+
+  function stopPour() {
+    if (!isPouring) return;
+    isPouring = false;
+    btnPour.classList.remove('pouring');
+    if (performance.now() - pourStartMs < 220) {
+      stepPour();
+    }
+  }
+  btnPour.addEventListener('pointerup', stopPour);
+  btnPour.addEventListener('pointercancel', stopPour);
+
+  btnServe.addEventListener('click', serveCup);
+  btnNext.addEventListener('click', advanceAfterGuest);
+
+  btnStart.addEventListener('click', () => {
+    soundOn = true;
+    ensureAudio();
+    updateSoundBtn();
+    startNewDay();
+  });
+
+  btnContinue.addEventListener('click', () => {
+    const saved = loadState();
+    if (saved) S = Object.assign(S, saved);
+    soundOn = true;
+    ensureAudio();
+    updateSoundBtn();
+    titleOverlay.classList.remove('open');
+    sunshowerMode = S.endless && S.weatherId === 'sunshower';
+    loadCurrentGuest();
+  });
+
+  btnNextHour.addEventListener('click', () => {
+    hourOverlay.classList.remove('open');
+    S.hour++;
+    S.visitIdx = 0;
+    saveState();
+    loadCurrentGuest();
+  });
+
+  btnLedger.addEventListener('click', () => {
+    renderLedger();
+    ledgerOverlay.classList.add('open');
+  });
+
+  document.getElementById('btn-close-ledger').addEventListener('click', () => {
+    ledgerOverlay.classList.remove('open');
+  });
+
+  document.getElementById('btn-reset-ledger').addEventListener('click', startNewDay);
+
+  document.querySelectorAll('.tab-btn').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((x) => x.classList.remove('on'));
+      tab.classList.add('on');
+      ledgerTab = tab.dataset.tab;
+      renderLedger();
+    });
+  });
+
+  document.getElementById('btn-endless').addEventListener('click', () => {
+    finaleOverlay.classList.remove('open');
+    S.endless = true;
+    S.weatherId = 'drizzle';
+    sunshowerMode = false;
+    saveState();
+    loadCurrentGuest();
+    showToast('Endless Mode open — switch weather anytime in 📖 Ledger.');
+  });
+
+  document.getElementById('btn-new-day').addEventListener('click', startNewDay);
+
+  // Main Animation Loop
+  function tick(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    animTime += dt;
+    guestAnimT += dt;
+
+    const wx = getActiveWeather();
+    for (let i = 0; i < rainDrops.length; i++) {
+      const rd = rainDrops[i];
+      rd.y += rd.spd * dt * (wx.rainAmt > 50 ? 1.25 : 1);
+      rd.x -= 0.06 * dt;
+      if (rd.y > 1.05) { rd.y = -0.05; rd.x = Math.random(); }
+      if (rd.x < -0.05) rd.x += 1.1;
+    }
+    for (const pt of petals) {
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      if (pt.y > 1.05 || pt.x > 1.05) { pt.y = -0.05; pt.x = Math.random() * 0.7; }
+    }
+
+    if (isPouring && selectedTea && guestPhase === 'ordering') {
+      steep = Math.min(1, steep + dt * 0.30);
+      pourTickAudio -= dt;
+      if (pourTickAudio <= 0) {
+        pourTickAudio = 0.24;
+        playPourTick(steep);
+      }
+      updateBrewUI();
+    }
+
+    if (cupSlide) {
+      cupSlide.t += dt * 1.9;
+      if (cupSlide.t >= 1) cupSlide = null;
+    }
+    for (let i = delightParticles.length - 1; i >= 0; i--) {
+      const p = delightParticles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) delightParticles.splice(i, 1);
+    }
+
+    tickMusic(dt);
+    drawScene();
+    drawTeapot();
+    requestAnimationFrame(tick);
+  }
+
+  // Init
+  const saved = loadState();
+  if (saved && (saved.cupsServed > 0 || saved.hour > 1)) {
+    btnContinue.hidden = false;
+    btnContinue.textContent = saved.endless
+      ? `Resume Endless (${saved.discovered.length}/12 blends)`
+      : `Resume Hour ${saved.hour}`;
+  }
+  resize();
+  loadCurrentGuest();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
