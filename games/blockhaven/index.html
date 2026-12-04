@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#243e33">
+  <title>Blockhaven — Village Builder &amp; Raid</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700;800&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="viewport" aria-label="Blockhaven 3D world">
+      <div id="floating-layer" aria-hidden="true"></div>
+    </div>
+
+    <header id="hud-top">
+      <div class="hud-left">
+        <span id="phase-badge" class="badge">DAY 1 · FOUNDING</span>
+        <span id="hp-pill" class="hp-pill" title="Your Health">
+          <span class="hp-heart">♥</span>
+          <span id="hp-text">100</span>
+        </span>
+      </div>
+      <div class="hud-resources" aria-label="Resources">
+        <span class="res-pill" title="Wood"><span class="res-ico">🪵</span><span id="res-wood">0</span></span>
+        <span class="res-pill" title="Stone"><span class="res-ico">🪨</span><span id="res-stone">0</span></span>
+        <span class="res-pill res-iron" title="Iron Ore"><span class="res-ico">🔷</span><span id="res-iron">0</span></span>
+        <span class="res-pill res-loot" title="Goblin Loot"><span class="res-ico">🪙</span><span id="res-loot">0</span></span>
+      </div>
+      <div class="hud-utils">
+        <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle sound" title="Toggle sound">🔊</button>
+        <button id="btn-help" class="icon-btn" type="button" aria-label="How to play" title="Controls &amp; guide">?</button>
+      </div>
+    </header>
+
+    <div id="hud-sub">
+      <div id="objective-pill" class="objective-pill">Mine trees &amp; rocks, then build your Storehouse</div>
+      <div id="action-pills" class="action-pills">
+        <button id="btn-build" class="pill-btn pill-primary" type="button">🔨 Build</button>
+        <button id="btn-upgrades" class="pill-btn" type="button">⚒️ Upgrades</button>
+        <button id="btn-quests" class="pill-btn pill-quest" type="button">📜 Quests <span id="quest-badge" class="quest-badge" hidden>0</span></button>
+        <button id="btn-raid" class="pill-btn pill-raid" type="button" hidden>⚔️ Raid</button>
+        <button id="btn-night" class="pill-btn pill-night" type="button" hidden>🌙 Night</button>
+        <button id="btn-repair" class="pill-btn pill-repair" type="button" hidden>🛠️ Repair</button>
+        <button id="btn-merchant" class="pill-btn pill-merchant" type="button" hidden>🧳 Trade</button>
+        <button id="btn-return-village" class="pill-btn pill-home" type="button" hidden>🏡 Return</button>
+      </div>
+    </div>
+
+    <div id="minimap-wrap" class="minimap-wrap" aria-label="Village map and camera controls">
+      <canvas id="minimap" width="112" height="112"></canvas>
+      <div class="cam-bar">
+        <button id="btn-cam-left" class="cam-btn" type="button" title="Rotate camera left (Q)" aria-label="Rotate camera left">↺</button>
+        <button id="btn-cam-zoom-out" class="cam-btn" type="button" title="Zoom out (-)" aria-label="Zoom out">−</button>
+        <button id="btn-cam-zoom-in" class="cam-btn" type="button" title="Zoom in (+)" aria-label="Zoom in">+</button>
+        <button id="btn-cam-right" class="cam-btn" type="button" title="Rotate camera right (E)" aria-label="Rotate camera right">↻</button>
+      </div>
+    </div>
+
+    <div id="boss-bar" class="boss-bar" hidden>
+      <div class="boss-bar-head"><span id="boss-name">👑 GOBLIN KING</span><span id="boss-hp-txt">260 / 260</span></div>
+      <div class="boss-bar-track"><div id="boss-hp-fill" class="boss-bar-fill"></div></div>
+    </div>
+
+    <div id="drawer-build" class="drawer-build" hidden aria-label="Build menu">
+      <div class="build-cards" id="build-cards"></div>
+      <button id="btn-build-close" class="build-close" type="button" aria-label="Close build menu">✕</button>
+    </div>
+
+    <div id="drawer-upgrades" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Village Upgrades">
+      <div class="panel-card upgrades-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Village Upgrades</h2>
+            <p class="panel-sub">Spend Goblin Loot earned from raids &amp; surviving nights.</p>
+          </div>
+          <button id="btn-upgrades-close" class="close-btn" type="button" aria-label="Close upgrades">✕</button>
+        </div>
+        <div id="upgrade-list" class="upgrade-list"></div>
+      </div>
+    </div>
+
+    <div id="touch-controls">
+      <div id="joystick-zone" class="joystick-zone" aria-label="Move joystick">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+      <div class="combat-sub-btns">
+        <button id="btn-dash" class="sub-action-btn" type="button" title="Dash (Shift)" aria-label="Dash">💨</button>
+        <button id="btn-bow" class="sub-action-btn" type="button" title="Shoot Bow (C)" aria-label="Shoot Bow">🏹</button>
+      </div>
+      <div class="right-controls">
+        <button id="btn-place" class="btn-place" type="button" hidden>PLACE</button>
+        <button id="btn-action" class="btn-action" type="button" aria-label="Mine or Swing">
+          <span class="action-icon" id="action-icon">⛏️</span>
+          <span class="action-label" id="action-label">MINE</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="overlay-title" class="overlay-title" role="dialog" aria-modal="true" aria-label="Welcome to Blockhaven">
+      <div class="title-card">
+        <div class="title-eyebrow">LITTLE PAUSE FLAGSHIP · 3D</div>
+        <h1>Blockhaven</h1>
+        <p class="title-desc">Start on an empty plot of grass, rivers, trees, stone, and iron veins. Build walls, gates, mills, barracks, and turrets in 3D, fight beside your ally squad through goblin nights, trade with merchants, complete quests, and conquer 5 Raid Camps.</p>
+        <div class="title-loop">
+          <span>🪵 Mine</span>
+          <span>🧱 Build</span>
+          <span>🌙 Defend</span>
+          <span>⚔️ Raid</span>
+        </div>
+        <div class="title-actions">
+          <button id="btn-start-game" class="btn-hero" type="button">Begin Village</button>
+          <button id="btn-new-game" class="btn-secondary" type="button" hidden>Start Fresh Plot</button>
+        </div>
+        <p class="title-controls-note">WASD/Arrows · Space/Click: Mine &amp; Cleave · Shift: Dash · C/Right-Click: Bow · B: Build · J: Quests</p>
+      </div>
+    </div>
+
+    <div id="overlay-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true">
+      <div class="panel-card info-panel" id="overlay-modal-card"></div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
