@@ -12,6 +12,9 @@ export class InputController {
     this.mouseActionHeld = false;
     this.pointerHover = null;
     this.lastMouseHoverTime = 0;
+    this.isPainting = false;
+    this.lastPaintedKey = null;
+    this.paintToastShown = false;
 
     this.bindKeyboard();
     this.bindJoystick();
@@ -44,6 +47,8 @@ export class InputController {
       else if (k === '4') this.cb.onSelectBuild('demolish');
       else if (k === 'shift') this.cb.onDash();
       else if (k === 'c' || k === 'k') this.cb.onBow();
+      else if (k === 't') this.cb.onCycleSquad?.();
+      else if (k === 'p') this.cb.onTogglePauseDay?.();
       else if (k === 'enter' || k === 'f') this.cb.onPlaceGhost();
       else if (k === 'escape') this.cb.onEscape();
     });
@@ -56,6 +61,9 @@ export class InputController {
       this.keys.clear();
       this.actionBtnHeld = false;
       this.mouseActionHeld = false;
+      this.isPainting = false;
+      this.lastPaintedKey = null;
+      this.paintToastShown = false;
       this.resetJoystick();
     });
   }
@@ -171,6 +179,19 @@ export class InputController {
       if (cell) {
         this.pointerHover = cell;
         this.lastMouseHoverTime = performance.now();
+        if (this.isPainting && this.cb.isBuildMode() && this.cb.isPaintableBuild?.()) {
+          const key = `${cell.gx},${cell.gz}`;
+          if (key !== this.lastPaintedKey) {
+            this.lastPaintedKey = key;
+            const placed = this.cb.onPlaceAt(cell.gx, cell.gz, {
+              isDrag: true,
+              silentFail: this.paintToastShown,
+            });
+            if (!placed && !this.cb.canAffordSelected?.()) {
+              this.paintToastShown = true;
+            }
+          }
+        }
       }
     });
 
@@ -188,15 +209,26 @@ export class InputController {
         if (cell) {
           this.pointerHover = cell;
           this.lastMouseHoverTime = performance.now();
-          this.cb.onPlaceAt(cell.gx, cell.gz);
+          this.cb.onPlaceAt(cell.gx, cell.gz, { isDrag: false });
+          if (this.cb.isPaintableBuild?.()) {
+            this.isPainting = true;
+            this.lastPaintedKey = `${cell.gx},${cell.gz}`;
+            this.paintToastShown = false;
+          }
         }
+      } else if (cell && this.cb.onInspectCell?.(cell.gx, cell.gz)) {
+        return;
       } else {
+        this.cb.onClearInspect?.();
         this.mouseActionHeld = true;
       }
     });
 
     window.addEventListener('pointerup', () => {
       this.mouseActionHeld = false;
+      this.isPainting = false;
+      this.lastPaintedKey = null;
+      this.paintToastShown = false;
     });
 
     canvas.addEventListener('contextmenu', (e) => {

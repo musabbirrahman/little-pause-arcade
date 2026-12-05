@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import {
+  BUILDINGS,
+  DAY_DURATION,
   GRID_SIZE,
   HALF_GRID,
+  getMortarStats,
+  getTerrainKind,
+  getTowerStats,
   getUnlockedBounds,
   gridToWorld,
   isBridgeCell,
@@ -13,16 +18,21 @@ import {
   createBoundaryPostMesh,
   createBridgeTileMesh,
   createBuildingMesh,
+  createCampfireMesh,
   createCloudMesh,
-  createGhostMesh,
+  createFlowerClusterMesh,
   createGoblinMesh,
   createHeroMesh,
   createIronMesh,
   createLootPickupMesh,
   createMerchantMesh,
+  createMoonMesh,
   createProjectileMesh,
+  createReedMesh,
   createRockMesh,
   createSheepMesh,
+  createStoneBridgeTileMesh,
+  createSunMesh,
   createTreeMesh,
   createWaterTileMesh,
   createWildChestMesh,
@@ -35,11 +45,11 @@ export class World3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x95c5db);
-    this.scene.fog = new THREE.Fog(0x95c5db, 30, 74);
+    this.scene.fog = new THREE.Fog(0x95c5db, 34, 86);
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 130);
+    this.camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 160);
     this.camPos = new THREE.Vector3(0, 12, 11);
     this.camTarget = new THREE.Vector3(0, 0, 0);
 
@@ -50,20 +60,25 @@ export class World3D {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.prepend(this.renderer.domElement);
 
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.resize());
+      this.resizeObserver.observe(this.container);
+    }
+
     // Lighting
     this.hemiLight = new THREE.HemisphereLight(0xfff8e6, 0x456341, 0.9);
     this.scene.add(this.hemiLight);
 
     this.dirLight = new THREE.DirectionalLight(0xfff1d4, 1.15);
-    this.dirLight.position.set(14, 22, 12);
+    this.dirLight.position.set(16, 24, 14);
     this.dirLight.castShadow = true;
     this.dirLight.shadow.mapSize.set(1024, 1024);
     this.dirLight.shadow.camera.near = 2;
-    this.dirLight.shadow.camera.far = 64;
-    this.dirLight.shadow.camera.left = -20;
-    this.dirLight.shadow.camera.right = 20;
-    this.dirLight.shadow.camera.top = 20;
-    this.dirLight.shadow.camera.bottom = -20;
+    this.dirLight.shadow.camera.far = 76;
+    this.dirLight.shadow.camera.left = -24;
+    this.dirLight.shadow.camera.right = 24;
+    this.dirLight.shadow.camera.top = 24;
+    this.dirLight.shadow.camera.bottom = -24;
     this.scene.add(this.dirLight);
     this.scene.add(this.dirLight.target);
 
@@ -76,7 +91,7 @@ export class World3D {
     this.scene.add(this.ground);
 
     this.outerGroundMat = new THREE.MeshLambertMaterial({ color: 0x4e7c44 });
-    this.outerGround = new THREE.Mesh(new THREE.RingGeometry(HALF_GRID, HALF_GRID + 28, 4), this.outerGroundMat);
+    this.outerGround = new THREE.Mesh(new THREE.RingGeometry(HALF_GRID, HALF_GRID + 30, 4), this.outerGroundMat);
     this.outerGround.rotation.x = -Math.PI / 2;
     this.outerGround.rotation.z = Math.PI / 4;
     this.outerGround.position.y = -0.02;
@@ -91,11 +106,22 @@ export class World3D {
 
     this.buildTreelineBorder();
 
-    // River, Bridge, Territory Boundary, Clouds, Fireflies
+    // River, Bridges, Biomes, Territory Boundary, Clouds, Fireflies, Weather, Torch Pool
     this.terrainGroup = new THREE.Group();
     this.waterMeshes = [];
-    this.buildRiverAndBridge();
+    this.buildVillageTerrain();
     this.scene.add(this.terrainGroup);
+
+    this.raidDecorGroup = new THREE.Group();
+    this.raidCampfires = [];
+    for (const [cx, cz] of [[-2.5, 4.5], [2.5, 4.5]]) {
+      const cf = createCampfireMesh();
+      cf.position.set(cx, 0, cz);
+      this.raidDecorGroup.add(cf);
+      this.raidCampfires.push(cf);
+    }
+    this.raidDecorGroup.visible = false;
+    this.scene.add(this.raidDecorGroup);
 
     this.boundaryGroup = new THREE.Group();
     this.scene.add(this.boundaryGroup);
@@ -105,9 +131,25 @@ export class World3D {
     this.buildClouds();
     this.scene.add(this.cloudGroup);
 
+    this.sunMesh = createSunMesh();
+    this.moonMesh = createMoonMesh();
+    this.scene.add(this.sunMesh, this.moonMesh);
+
     this.fireflies = this.createFireflies();
     this.fireflies.visible = false;
     this.scene.add(this.fireflies);
+
+    this.weatherMat = new THREE.PointsMaterial({ color: 0xaad4f5, size: 0.2, transparent: true, opacity: 0.72 });
+    this.weatherPoints = this.createWeatherParticles();
+    this.weatherPoints.visible = false;
+    this.scene.add(this.weatherPoints);
+
+    this.torchPool = [];
+    for (let i = 0; i < 4; i++) {
+      const pt = new THREE.PointLight(0xffad4c, 0, 9.5, 1.8);
+      this.scene.add(pt);
+      this.torchPool.push(pt);
+    }
 
     // Dynamic entity groups
     this.buildingGroup = new THREE.Group();
@@ -142,9 +184,115 @@ export class World3D {
     this.heroAxeLevel = 1;
     this.scene.add(this.heroMesh);
 
-    this.ghostMesh = createGhostMesh();
+    this.ghostMesh = new THREE.Group();
+    this.ghostMat = new THREE.MeshLambertMaterial({
+      color: 0x5de685,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+    });
+    this.ghostRingMat = new THREE.MeshBasicMaterial({
+      color: 0x5de685,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ghostTileRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 4), this.ghostRingMat);
+    ghostTileRing.rotation.x = -Math.PI / 2;
+    ghostTileRing.rotation.z = Math.PI / 4;
+    ghostTileRing.position.y = 0.05;
+    this.ghostMesh.add(ghostTileRing);
+    this.ghostSilhouette = null;
+    this.ghostKey = '';
     this.ghostMesh.visible = false;
     this.scene.add(this.ghostMesh);
+
+    // Tower / Mortar / Frost Range Rings
+    this.rangeRingGroup = new THREE.Group();
+    this.rangeOuterMat = new THREE.MeshBasicMaterial({
+      color: 0x5dd5ff,
+      transparent: true,
+      opacity: 0.68,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.rangeOuterRing = new THREE.Mesh(new THREE.RingGeometry(0.955, 1.0, 56), this.rangeOuterMat);
+    this.rangeOuterRing.rotation.x = -Math.PI / 2;
+    this.rangeOuterRing.position.y = 0.07;
+
+    this.rangeFillMat = new THREE.MeshBasicMaterial({
+      color: 0x5dd5ff,
+      transparent: true,
+      opacity: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.rangeFillDisc = new THREE.Mesh(new THREE.CircleGeometry(1.0, 56), this.rangeFillMat);
+    this.rangeFillDisc.rotation.x = -Math.PI / 2;
+    this.rangeFillDisc.position.y = 0.06;
+
+    this.rangeMinMat = new THREE.MeshBasicMaterial({
+      color: 0xff6f59,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.rangeMinRing = new THREE.Mesh(new THREE.RingGeometry(0.94, 1.0, 40), this.rangeMinMat);
+    this.rangeMinRing.rotation.x = -Math.PI / 2;
+    this.rangeMinRing.position.y = 0.075;
+
+    this.rangeRingGroup.add(this.rangeFillDisc, this.rangeOuterRing, this.rangeMinRing);
+    this.rangeRingGroup.visible = false;
+    this.scene.add(this.rangeRingGroup);
+
+    // Selected Building Golden Ring
+    this.selectRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.46, 0.57, 4),
+      new THREE.MeshBasicMaterial({
+        color: 0xffdf59,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.selectRing.rotation.x = -Math.PI / 2;
+    this.selectRing.rotation.z = Math.PI / 4;
+    this.selectRing.position.y = 0.06;
+    this.selectRing.visible = false;
+    this.scene.add(this.selectRing);
+
+    // Boss Ground Slam Warning Ring
+    this.bossSlamGroup = new THREE.Group();
+    this.bossSlamOuter = new THREE.Mesh(
+      new THREE.RingGeometry(0.92, 1.0, 48),
+      new THREE.MeshBasicMaterial({
+        color: 0xff3b2f,
+        transparent: true,
+        opacity: 0.88,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.bossSlamOuter.rotation.x = -Math.PI / 2;
+    this.bossSlamOuter.position.y = 0.08;
+    this.bossSlamFill = new THREE.Mesh(
+      new THREE.CircleGeometry(1.0, 48),
+      new THREE.MeshBasicMaterial({
+        color: 0xff3b2f,
+        transparent: true,
+        opacity: 0.3,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.bossSlamFill.rotation.x = -Math.PI / 2;
+    this.bossSlamFill.position.y = 0.07;
+    this.bossSlamGroup.add(this.bossSlamFill, this.bossSlamOuter);
+    this.bossSlamGroup.visible = false;
+    this.scene.add(this.bossSlamGroup);
 
     // Night stars
     this.stars = this.createStarfield();
@@ -167,15 +315,15 @@ export class World3D {
 
   buildTreelineBorder() {
     const borderGroup = new THREE.Group();
-    for (let i = -18; i <= 18; i += 2.4) {
+    for (let i = -22; i <= 22; i += 2.4) {
       const spots = [
-        [i, -16.4],
-        [i, 16.4],
-        [-16.4, i],
-        [16.4, i],
+        [i, -20.4],
+        [i, 20.4],
+        [-20.4, i],
+        [20.4, i],
       ];
       for (const [x, z] of spots) {
-        if (Math.abs(x) < 15.1 && Math.abs(z) < 15.1) continue;
+        if (Math.abs(x) < 19.1 && Math.abs(z) < 19.1) continue;
         const tree = createTreeMesh(Math.abs(Math.round(x + z)) % 2);
         tree.position.set(x + Math.sin(x * 3) * 0.4, 0, z + Math.cos(z * 3) * 0.4);
         tree.scale.setScalar(0.95 + Math.abs(Math.sin(x * z)) * 0.35);
@@ -185,28 +333,78 @@ export class World3D {
     this.scene.add(borderGroup);
   }
 
-  buildRiverAndBridge() {
+  buildVillageTerrain() {
+    const sandCells = [];
+    const quarryCells = [];
+    const pathCells = [];
+
     for (let gz = 0; gz < GRID_SIZE; gz++) {
       for (let gx = 0; gx < GRID_SIZE; gx++) {
-        if (isBridgeCell(gx, gz)) {
+        const kind = getTerrainKind(gx, gz);
+        const pos = gridToWorld(gx, gz);
+        if (kind === 'bridge') {
           const waterUnder = createWaterTileMesh();
-          const pos = gridToWorld(gx, gz);
           waterUnder.position.set(pos.x, 0.01, pos.z);
           this.terrainGroup.add(waterUnder);
 
-          const bridge = createBridgeTileMesh();
+          const bridge = gz <= 10 ? createStoneBridgeTileMesh() : createBridgeTileMesh();
           bridge.position.set(pos.x, 0, pos.z);
           this.terrainGroup.add(bridge);
-        } else if (isWaterCell(gx, gz)) {
+        } else if (kind === 'water') {
           const water = createWaterTileMesh();
-          const pos = gridToWorld(gx, gz);
           water.position.set(pos.x, 0.02, pos.z);
           water.userData.phase = gz * 0.5;
           this.terrainGroup.add(water);
           this.waterMeshes.push(water);
+        } else if (kind === 'sand') {
+          sandCells.push(pos);
+          if ((gx * 13 + gz * 29) % 7 === 0) {
+            const reed = createReedMesh();
+            reed.position.set(pos.x + ((gx % 2) - 0.5) * 0.25, 0, pos.z);
+            this.terrainGroup.add(reed);
+          }
+        } else if (kind === 'quarry') {
+          quarryCells.push(pos);
+        } else if (kind === 'path') {
+          pathCells.push(pos);
+        } else if ((gx * 37 + gz * 91) % 29 === 0 && !(gx >= 16 && gx <= 19 && gz >= 16 && gz <= 19)) {
+          const fl = createFlowerClusterMesh((gx + gz) % 3);
+          fl.position.set(pos.x, 0, pos.z);
+          this.terrainGroup.add(fl);
         }
       }
     }
+
+    const addInstancedOverlay = (cells, tex) => {
+      if (cells.length === 0) return;
+      const geo = new THREE.PlaneGeometry(1, 1);
+      const mat = new THREE.MeshLambertMaterial({ map: tex });
+      const inst = new THREE.InstancedMesh(geo, mat, cells.length);
+      inst.receiveShadow = true;
+      const dummy = new THREE.Object3D();
+      cells.forEach((pos, i) => {
+        dummy.position.set(pos.x, 0.008, pos.z);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      this.terrainGroup.add(inst);
+    };
+
+    addInstancedOverlay(sandCells, this.textures.sand);
+    addInstancedOverlay(quarryCells, this.textures.quarryFloor);
+    addInstancedOverlay(pathCells, this.textures.stonePath);
+  }
+
+  createWeatherParticles() {
+    const geo = new THREE.BufferGeometry();
+    const pts = [];
+    for (let i = 0; i < 90; i++) {
+      pts.push((Math.random() - 0.5) * 34, 1 + Math.random() * 14, (Math.random() - 0.5) * 34);
+    }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    return new THREE.Points(geo, this.weatherMat);
   }
 
   buildClouds() {
@@ -279,6 +477,7 @@ export class World3D {
   resize() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    if (!w || !h) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
@@ -334,35 +533,56 @@ export class World3D {
   updateAtmosphere(state, dt) {
     const isNight = state.mode === 'VILLAGE' && state.phase === 'NIGHT';
     const isRaid = state.mode === 'RAID';
+    const duskT =
+      state.mode === 'VILLAGE' && state.phase === 'DAY' && state.dayTimer <= 14
+        ? 1 - Math.max(0, state.dayTimer) / 14
+        : 0;
 
-    const targetBg = isRaid
-      ? new THREE.Color(0x2d2438)
-      : isNight
-      ? new THREE.Color(0x16223c)
-      : new THREE.Color(0x95c5db);
+    let targetBg = new THREE.Color(0x95c5db);
+    let targetDirIntensity = 1.15;
+    let targetDirColor = new THREE.Color(0xfff1d4);
+    let targetHemi = 0.9;
+
+    if (isRaid) {
+      targetBg = new THREE.Color(0x2d2438);
+      targetDirIntensity = 0.72;
+      targetDirColor = new THREE.Color(0xffb17a);
+      targetHemi = 0.62;
+    } else if (isNight) {
+      targetBg = new THREE.Color(0x16223c);
+      targetDirIntensity = 0.45;
+      targetDirColor = new THREE.Color(0x90b3ff);
+      targetHemi = 0.48;
+    } else if (duskT > 0) {
+      targetBg.lerp(new THREE.Color(0xe59d63), duskT * 0.85);
+      targetDirColor.lerp(new THREE.Color(0xffb464), duskT * 0.9);
+      targetDirIntensity = 1.15 - duskT * 0.35;
+      targetHemi = 0.9 - duskT * 0.2;
+    }
+
     this.scene.background.lerp(targetBg, Math.min(1, dt * 3));
     this.scene.fog.color.copy(this.scene.background);
-
-    const targetDirIntensity = isRaid ? 0.72 : isNight ? 0.45 : 1.15;
     this.dirLight.intensity += (targetDirIntensity - this.dirLight.intensity) * Math.min(1, dt * 3);
-
-    const targetDirColor = isRaid
-      ? new THREE.Color(0xffb17a)
-      : isNight
-      ? new THREE.Color(0x90b3ff)
-      : new THREE.Color(0xfff1d4);
     this.dirLight.color.lerp(targetDirColor, Math.min(1, dt * 3));
-
-    const targetHemi = isRaid ? 0.62 : isNight ? 0.48 : 0.9;
     this.hemiLight.intensity += (targetHemi - this.hemiLight.intensity) * Math.min(1, dt * 3);
 
     this.stars.visible = isNight || isRaid;
     this.fireflies.visible = isNight;
     this.cloudGroup.visible = !isNight;
     this.terrainGroup.visible = !isRaid;
+    this.raidDecorGroup.visible = isRaid;
     this.boundaryGroup.visible = !isRaid;
     this.sheepGroup.visible = !isRaid;
     this.allyGroup.visible = true;
+
+    // Sun & Moon arc
+    const pl = state.player;
+    const dayProg = state.phase === 'FOUNDING' ? 0.35 : 1 - Math.max(0, state.dayTimer) / DAY_DURATION;
+    const sunAngle = -0.7 + dayProg * 1.4;
+    this.sunMesh.visible = !isNight && !isRaid;
+    this.sunMesh.position.set(pl.x + Math.sin(sunAngle) * 26, 20 + Math.cos(sunAngle) * 6, pl.z - 22);
+    this.moonMesh.visible = isNight || isRaid;
+    this.moonMesh.position.set(pl.x - 14, 22, pl.z - 22);
 
     this.groundMat.map = isRaid ? this.textures.grassRaid : this.textures.grass;
     this.groundMat.needsUpdate = true;
@@ -370,17 +590,74 @@ export class World3D {
 
     this.gridHelper.material.opacity = state.buildMode && state.mode === 'VILLAGE' ? 0.52 : 0.16;
 
-    // Gentle cloud drift & water shimmer
+    // Gentle cloud drift, water shimmer, campfire flicker & weather
     const nowSec = performance.now() * 0.001;
     for (const c of this.clouds) {
       c.position.x += c.userData.speed * dt;
-      if (c.position.x > 22) c.position.x = -22;
+      if (c.position.x > 26) c.position.x = -26;
     }
     for (const w of this.waterMeshes) {
       w.position.y = 0.015 + Math.sin(nowSec * 2.4 + w.userData.phase) * 0.012;
     }
     if (isNight) {
       this.fireflies.position.y = Math.sin(nowSec * 1.5) * 0.12;
+    }
+    if (isRaid) {
+      this.raidCampfires.forEach((cf, idx) => {
+        if (cf.userData.flame) {
+          cf.userData.flame.scale.y = 0.85 + Math.sin(nowSec * 14 + idx * 2) * 0.25;
+        }
+      });
+    }
+
+    // Subtle weather on Day 2+ (autumn leaves on even days, light rain on every 3rd day)
+    const isRain = !isRaid && state.day >= 2 && state.day % 3 === 0;
+    const isLeaves = !isRaid && state.day >= 2 && !isRain && state.day % 2 === 0;
+    if (isRain || isLeaves) {
+      this.weatherPoints.visible = true;
+      this.weatherMat.color.setHex(isRain ? 0xaad4f5 : 0xe8a84a);
+      this.weatherMat.size = isRain ? 0.16 : 0.22;
+      const posAttr = this.weatherPoints.geometry.getAttribute('position');
+      for (let i = 0; i < posAttr.count; i++) {
+        let x = posAttr.getX(i);
+        let y = posAttr.getY(i);
+        let z = posAttr.getZ(i);
+        y -= (isRain ? 11.5 : 1.8) * dt;
+        x += (isRain ? -1.0 : Math.sin(nowSec + i) * 0.9) * dt;
+        if (y < 0.1) {
+          y = 13 + Math.random() * 2;
+          x = pl.x + (Math.random() - 0.5) * 30;
+          z = pl.z + (Math.random() - 0.5) * 30;
+        }
+        posAttr.setXYZ(i, x, y, z);
+      }
+      posAttr.needsUpdate = true;
+    } else {
+      this.weatherPoints.visible = false;
+    }
+
+    // Pooled Night / Raid torchlights
+    for (const pt of this.torchPool) pt.intensity = 0;
+    if (isNight) {
+      const lit = state.buildings
+        .filter((b) => b.type === 'tower' || b.type === 'gate' || b.type === 'mortar' || b.type === 'barracks')
+        .map((b) => {
+          const pos = gridToWorld(b.gx, b.gz);
+          return { pos, d: Math.hypot(pos.x - pl.x, pos.z - pl.z) };
+        })
+        .sort((a, b) => a.d - b.d)
+        .slice(0, this.torchPool.length);
+      lit.forEach((item, idx) => {
+        this.torchPool[idx].position.set(item.pos.x, 1.8, item.pos.z);
+        this.torchPool[idx].intensity = 1.65 + Math.sin(nowSec * 9 + idx) * 0.18;
+      });
+    } else if (isRaid) {
+      this.torchPool[0].position.set(-2.5, 1.4, 4.5);
+      this.torchPool[0].intensity = 1.9 + Math.sin(nowSec * 12) * 0.2;
+      this.torchPool[1].position.set(2.5, 1.4, 4.5);
+      this.torchPool[1].intensity = 1.9 + Math.cos(nowSec * 12) * 0.2;
+      this.torchPool[2].position.set(-0.5, 2.0, -0.5);
+      this.torchPool[2].intensity = 1.4;
     }
   }
 
@@ -447,6 +724,21 @@ export class World3D {
       const m = this.buildingMeshes.get(b.id);
       const pos = gridToWorld(b.gx, b.gz);
       m.position.set(pos.x, 0, pos.z);
+      const t = b.animAge ?? 1;
+      const pop = t < 1 ? (t < 0.62 ? 0.25 + (t / 0.62) * 0.87 : 1.12 - ((t - 0.62) / 0.38) * 0.12) : 1;
+      const w = b.wobble || 0;
+      if (w > 0) {
+        const osc = Math.sin(w * 46) * (w / 0.28);
+        m.rotation.z = osc * 0.15;
+        m.scale.set(
+          pop * (1 + Math.abs(osc) * 0.08),
+          pop * (1 - Math.abs(osc) * 0.09),
+          pop * (1 + Math.abs(osc) * 0.08)
+        );
+      } else {
+        m.rotation.z = 0;
+        m.scale.setScalar(pop);
+      }
       if (m.userData.turret && b.aimAngle !== undefined) {
         m.userData.turret.rotation.y = b.aimAngle;
       }
@@ -506,9 +798,30 @@ export class World3D {
       const swing = Math.sin(g.walkCycle * 9) * 0.45;
       m.userData.leftLeg.rotation.x = swing;
       m.userData.rightLeg.rotation.x = -swing;
-      m.userData.armPivot.rotation.x = g.attackTimer > 0.7 ? -1.1 : -swing * 0.4;
+      const isWindup = g.kind === 'boss' && g.slamTelegraph > 0;
+      m.userData.armPivot.rotation.x = isWindup ? -2.4 : g.attackTimer > 0.7 ? -1.1 : -swing * 0.4;
       const s = m.userData.baseScale * (g.hitFlash > 0 ? 1.12 : 1.0);
-      m.scale.setScalar(s);
+      if (isWindup) {
+        m.scale.set(s * 1.08, s * 0.9, s * 1.08);
+      } else {
+        m.scale.setScalar(s);
+      }
+    }
+
+    const slammingBoss = activeGoblins.find((g) => g.kind === 'boss' && g.slamTelegraph > 0);
+    if (slammingBoss) {
+      const r = slammingBoss.slamRadius || 2.85;
+      const progress = Math.max(
+        0,
+        Math.min(1, 1 - slammingBoss.slamTelegraph / (slammingBoss.slamMaxTelegraph || 1.0))
+      );
+      this.bossSlamGroup.visible = true;
+      this.bossSlamGroup.position.set(slammingBoss.slamX, 0, slammingBoss.slamZ);
+      this.bossSlamOuter.scale.set(r, r, 1);
+      const fillR = r * (0.15 + 0.85 * progress);
+      this.bossSlamFill.scale.set(fillR, fillR, 1);
+    } else {
+      this.bossSlamGroup.visible = false;
     }
 
     // Sync projectiles
@@ -567,18 +880,38 @@ export class World3D {
       this.heroMesh.userData.rightArmPivot.rotation.x = legAngle * 0.4;
     }
 
-    // Ghost preview
+    // Ghost preview, Range Ring & Selected Building Ring
+    this.rangeRingGroup.visible = false;
+    this.selectRing.visible = false;
     if (state.mode === 'VILLAGE' && state.buildMode) {
+      this.updateGhostSilhouette(state.selectedBuild, state.upgrades);
       const pos = gridToWorld(state.ghostTile.gx, state.ghostTile.gz);
       this.ghostMesh.visible = true;
       this.ghostMesh.position.set(pos.x, 0, pos.z);
-      const col = state.selectedBuild === 'demolish'
-        ? (state.ghostTile.valid ? 0xf2a744 : 0x888888)
-        : (state.ghostTile.valid ? 0x5de685 : 0xe85143);
-      this.ghostMesh.userData.mat.color.setHex(col);
-      this.ghostMesh.userData.ringMat.color.setHex(col);
+      const col =
+        state.selectedBuild === 'demolish'
+          ? state.ghostTile.valid
+            ? 0xf2a744
+            : 0x888888
+          : state.ghostTile.valid
+          ? 0x5de685
+          : 0xe85143;
+      this.ghostMat.color.setHex(col);
+      this.ghostRingMat.color.setHex(col);
+      this.updateRangeRingFor(state.selectedBuild, pos.x, pos.z, state.upgrades, !state.ghostTile.valid);
     } else {
       this.ghostMesh.visible = false;
+      if (state.mode === 'VILLAGE' && state.selectedBuildingId) {
+        const sb = state.buildings.find((b) => b.id === state.selectedBuildingId);
+        if (sb) {
+          const spos = gridToWorld(sb.gx, sb.gz);
+          this.selectRing.visible = true;
+          this.selectRing.position.set(spos.x, 0.06, spos.z);
+          const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.06;
+          this.selectRing.scale.set(pulse, pulse, 1);
+          this.updateRangeRingFor(sb.type, spos.x, spos.z, state.upgrades, false);
+        }
+      }
     }
 
     // Camera follow with Orbit Yaw & Zoom
@@ -609,6 +942,77 @@ export class World3D {
     this.updateFloatingDOM(state, activeBuildings, activeGoblins, activeAllies);
   }
 
+  updateGhostSilhouette(type, upgrades) {
+    const key = `${type}:${upgrades.walls}:${upgrades.towers}:${upgrades.storehouse}`;
+    if (key === this.ghostKey) return;
+    this.ghostKey = key;
+
+    if (this.ghostSilhouette) {
+      this.ghostMesh.remove(this.ghostSilhouette);
+      this.ghostSilhouette = null;
+    }
+
+    if (type === 'demolish') {
+      const boxMesh = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.86, 0.86), this.ghostMat);
+      boxMesh.position.y = 0.43;
+      this.ghostSilhouette = boxMesh;
+      this.ghostMesh.add(boxMesh);
+      return;
+    }
+
+    const mesh = createBuildingMesh(type, upgrades, false, 0);
+    const toRemove = [];
+    mesh.traverse((child) => {
+      if (child.isLight) {
+        toRemove.push(child);
+      } else if (child.isMesh) {
+        child.material = this.ghostMat;
+        child.castShadow = false;
+        child.receiveShadow = false;
+      }
+    });
+    for (const light of toRemove) {
+      if (light.parent) light.parent.remove(light);
+    }
+    this.ghostSilhouette = mesh;
+    this.ghostMesh.add(mesh);
+  }
+
+  updateRangeRingFor(type, wx, wz, upgrades, invalid = false) {
+    let r = 0;
+    let minR = 0;
+    let baseCol = 0x5dd5ff;
+    if (type === 'tower') {
+      r = getTowerStats(upgrades).range;
+      baseCol = 0x5dd5ff;
+    } else if (type === 'mortar') {
+      const ms = getMortarStats(upgrades);
+      r = ms.range;
+      minR = ms.minRange;
+      baseCol = 0xff9c42;
+    } else if (type === 'frost') {
+      r = BUILDINGS.frost.range;
+      baseCol = 0x8ef2ff;
+    } else {
+      this.rangeRingGroup.visible = false;
+      return;
+    }
+
+    const col = invalid ? 0xe85143 : baseCol;
+    this.rangeRingGroup.visible = true;
+    this.rangeRingGroup.position.set(wx, 0, wz);
+    this.rangeOuterMat.color.setHex(col);
+    this.rangeFillMat.color.setHex(col);
+    this.rangeOuterRing.scale.set(r, r, 1);
+    this.rangeFillDisc.scale.set(r, r, 1);
+    if (minR > 0) {
+      this.rangeMinRing.visible = true;
+      this.rangeMinRing.scale.set(minR, minR, 1);
+    } else {
+      this.rangeMinRing.visible = false;
+    }
+  }
+
   renderMinimap(state, canvas) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -626,11 +1030,21 @@ export class World3D {
 
       for (let gz = 0; gz < GRID_SIZE; gz++) {
         for (let gx = 0; gx < GRID_SIZE; gx++) {
-          if (isWaterCell(gx, gz)) {
+          const kind = getTerrainKind(gx, gz);
+          if (kind === 'water') {
             ctx.fillStyle = '#3f9ec4';
             ctx.fillRect(gx * cellPx, gz * cellPx, Math.ceil(cellPx), Math.ceil(cellPx));
-          } else if (isBridgeCell(gx, gz)) {
-            ctx.fillStyle = '#a47141';
+          } else if (kind === 'bridge') {
+            ctx.fillStyle = gz <= 10 ? '#9aa3ab' : '#a47141';
+            ctx.fillRect(gx * cellPx, gz * cellPx, Math.ceil(cellPx), Math.ceil(cellPx));
+          } else if (kind === 'sand') {
+            ctx.fillStyle = '#d5c592';
+            ctx.fillRect(gx * cellPx, gz * cellPx, Math.ceil(cellPx), Math.ceil(cellPx));
+          } else if (kind === 'quarry') {
+            ctx.fillStyle = '#6f7982';
+            ctx.fillRect(gx * cellPx, gz * cellPx, Math.ceil(cellPx), Math.ceil(cellPx));
+          } else if (kind === 'path') {
+            ctx.fillStyle = '#b8b099';
             ctx.fillRect(gx * cellPx, gz * cellPx, Math.ceil(cellPx), Math.ceil(cellPx));
           }
         }
@@ -650,7 +1064,7 @@ export class World3D {
       }
     } else {
       ctx.fillStyle = '#4e5f3c';
-      ctx.fillRect(6 * cellPx, 6 * cellPx, 16 * cellPx, 16 * cellPx);
+      ctx.fillRect(10 * cellPx, 10 * cellPx, 16 * cellPx, 16 * cellPx);
     }
 
     const buildings = state.mode === 'RAID' && state.raidData ? state.raidData.buildings : state.buildings;

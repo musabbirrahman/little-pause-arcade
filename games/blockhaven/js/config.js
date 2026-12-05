@@ -1,29 +1,33 @@
-export const GRID_SIZE = 28;
+export const GRID_SIZE = 36;
 export const HALF_GRID = GRID_SIZE / 2;
 
-export function getUnlockedBounds(storehouseLevel = 1) {
-  const sizes = [16, 20, 24, 28, 28];
-  const size = sizes[Math.min(sizes.length - 1, Math.max(0, storehouseLevel - 1))];
-  const min = Math.floor((GRID_SIZE - size) / 2);
-  const max = min + size - 1;
-  return { min, max, size };
+export function getUnlockedBounds() {
+  return { min: 0, max: GRID_SIZE - 1, size: GRID_SIZE };
 }
 
-export function isCellUnlocked(gx, gz, storehouseLevel = 1) {
-  const b = getUnlockedBounds(storehouseLevel);
-  return gx >= b.min && gx <= b.max && gz >= b.min && gz <= b.max;
+export function isCellUnlocked(gx, gz) {
+  return gx >= 0 && gx < GRID_SIZE && gz >= 0 && gz < GRID_SIZE;
 }
 
 export function getRiverCol(gz) {
-  return gz <= 8 ? 19 : gz <= 18 ? 20 : 19;
+  return gz <= 11 ? 24 : gz <= 23 ? 25 : 24;
 }
 
 export function isBridgeCell(gx, gz) {
-  return gx === getRiverCol(gz) && (gz === 13 || gz === 14);
+  return gx === getRiverCol(gz) && (gz === 17 || gz === 18 || gz === 8 || gz === 9);
 }
 
 export function isWaterCell(gx, gz) {
   return gx === getRiverCol(gz) && !isBridgeCell(gx, gz);
+}
+
+export function getTerrainKind(gx, gz) {
+  if (isWaterCell(gx, gz)) return 'water';
+  if (isBridgeCell(gx, gz)) return 'bridge';
+  if ((gz === 17 || gz === 18) && gx >= 17 && gx <= 26) return 'path';
+  if (Math.abs(gx - getRiverCol(gz)) === 1) return 'sand';
+  if ((gx <= 11 && gz >= 23) || (gx <= 10 && gz <= 10)) return 'quarry';
+  return 'meadow';
 }
 
 export function gridToWorld(gx, gz) {
@@ -222,7 +226,7 @@ export const UPGRADES = {
     icon: '🏛️',
     maxLevel: 5,
     costs: [0, 30, 50, 75, 110],
-    desc: (lvl) => `Hall +60 HP, expands land & unlocks Mortar/Frost at Lv.2`,
+    desc: (lvl) => `Hall +60 HP, raises building caps & unlocks Mortar/Frost at Lv.2`,
   },
   gear: {
     id: 'gear',
@@ -399,8 +403,8 @@ export const RAID_CAMPS = [
     towerHp: 85,
     towerDamage: 9,
     desc: 'A ramshackle palisade camp with one watchtower.',
-    walls: [[11,11],[12,11],[13,11],[14,11],[15,11],[11,12],[15,12],[11,13],[15,13],[11,14],[15,14],[11,15],[12,15],[15,15]],
-    towers: [[12,12]],
+    walls: [[15,15],[16,15],[17,15],[18,15],[19,15],[15,16],[19,16],[15,17],[19,17],[15,18],[19,18],[15,19],[16,19],[19,19]],
+    towers: [[16,16]],
     guards: [
       { kind: 'normal', x: -0.6, z: 2.1 },
       { kind: 'normal', x: 1.4, z: 1.6 },
@@ -418,8 +422,8 @@ export const RAID_CAMPS = [
     towerHp: 100,
     towerDamage: 10,
     desc: 'Twin towers guard a narrow choke point with a Goblin Archer.',
-    walls: [[10,11],[11,11],[12,11],[13,11],[14,11],[15,11],[16,11],[10,12],[16,12],[10,13],[16,13],[10,14],[11,14],[15,14],[16,14],[11,15],[15,15]],
-    towers: [[11,12],[15,12]],
+    walls: [[14,15],[15,15],[16,15],[17,15],[18,15],[19,15],[20,15],[14,16],[20,16],[14,17],[20,17],[14,18],[15,18],[19,18],[20,18],[15,19],[19,19]],
+    towers: [[15,16],[19,16]],
     guards: [
       { kind: 'normal', x: -1.0, z: 2.2 },
       { kind: 'normal', x: 1.0, z: 2.2 },
@@ -438,8 +442,8 @@ export const RAID_CAMPS = [
     towerHp: 115,
     towerDamage: 11,
     desc: 'Fortified quarry vault rich in Iron ingots.',
-    walls: [[11,10],[12,10],[13,10],[14,10],[15,10],[10,11],[16,11],[10,12],[16,12],[10,13],[16,13],[10,14],[16,14],[11,15],[12,15],[15,15],[12,12],[14,12]],
-    towers: [[11,11],[15,11]],
+    walls: [[15,14],[16,14],[17,14],[18,14],[19,14],[14,15],[20,15],[14,16],[20,16],[14,17],[20,17],[14,18],[20,18],[15,19],[16,19],[19,19],[16,16],[18,16]],
+    towers: [[15,15],[19,15]],
     guards: [
       { kind: 'brute', x: 0, z: 1.8 },
       { kind: 'archer', x: -2.1, z: -0.5 },
@@ -459,8 +463,8 @@ export const RAID_CAMPS = [
     towerHp: 130,
     towerDamage: 12,
     desc: 'Three watchtowers & archer garrison defend an inner stone keep.',
-    walls: [[10,10],[11,10],[12,10],[13,10],[14,10],[15,10],[16,10],[10,11],[16,11],[10,12],[16,12],[10,13],[16,13],[10,14],[16,14],[10,15],[11,15],[12,15],[15,15],[16,15]],
-    towers: [[11,11],[15,11],[13,10]],
+    walls: [[14,14],[15,14],[16,14],[17,14],[18,14],[19,14],[20,14],[14,15],[20,15],[14,16],[20,16],[14,17],[20,17],[14,18],[20,18],[14,19],[15,19],[16,19],[19,19],[20,19]],
+    towers: [[15,15],[19,15],[17,14]],
     guards: [
       { kind: 'brute', x: -1.5, z: 1.4 },
       { kind: 'brute', x: 1.5, z: 1.4 },
@@ -482,8 +486,8 @@ export const RAID_CAMPS = [
     towerDamage: 13,
     bossName: 'Goblin King',
     desc: 'The Goblin King himself defends the grand crown vault!',
-    walls: [[10,10],[11,10],[12,10],[13,10],[14,10],[15,10],[16,10],[10,11],[16,11],[10,12],[16,12],[10,13],[16,13],[10,14],[16,14],[10,15],[11,15],[15,15],[16,15]],
-    towers: [[11,11],[15,11],[13,11]],
+    walls: [[14,14],[15,14],[16,14],[17,14],[18,14],[19,14],[20,14],[14,15],[20,15],[14,16],[20,16],[14,17],[20,17],[14,18],[20,18],[14,19],[15,19],[19,19],[20,19]],
+    towers: [[15,15],[19,15],[17,15]],
     guards: [
       { kind: 'boss', x: 0, z: 1.2, name: 'Goblin King' },
       { kind: 'brute', x: -2.2, z: 1.5 },

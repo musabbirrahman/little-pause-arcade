@@ -1,6 +1,6 @@
-import { BUILDINGS, MERCHANT_OFFERS, QUESTS, RAID_CAMPS, UPGRADES } from './config.js';
+import { BUILDINGS, MERCHANT_OFFERS, QUESTS, RAID_CAMPS, UPGRADES, getMortarStats, getTowerStats } from './config.js';
 import { audio } from './audio.js';
-import { hasSavedGame } from './state.js';
+import { hasSavedGame, loadRecords } from './state.js';
 
 export class GameUI {
   constructor(state, engine, callbacks) {
@@ -24,8 +24,10 @@ export class GameUI {
       questBadge: document.getElementById('quest-badge'),
       btnRaid: document.getElementById('btn-raid'),
       btnNight: document.getElementById('btn-night'),
+      btnPauseDay: document.getElementById('btn-pause-day'),
       btnRepair: document.getElementById('btn-repair'),
       btnMerchant: document.getElementById('btn-merchant'),
+      btnSquad: document.getElementById('btn-squad'),
       btnReturn: document.getElementById('btn-return-village'),
       btnDash: document.getElementById('btn-dash'),
       btnBow: document.getElementById('btn-bow'),
@@ -36,6 +38,7 @@ export class GameUI {
       drawerBuild: document.getElementById('drawer-build'),
       buildCards: document.getElementById('build-cards'),
       btnBuildClose: document.getElementById('btn-build-close'),
+      inspectorCard: document.getElementById('inspector-card'),
       drawerUpgrades: document.getElementById('drawer-upgrades'),
       upgradeList: document.getElementById('upgrade-list'),
       btnUpgradesClose: document.getElementById('btn-upgrades-close'),
@@ -44,7 +47,9 @@ export class GameUI {
       actionIcon: document.getElementById('action-icon'),
       actionLabel: document.getElementById('action-label'),
       overlayTitle: document.getElementById('overlay-title'),
+      titleRecords: document.getElementById('title-records'),
       btnStartGame: document.getElementById('btn-start-game'),
+      btnCozyGame: document.getElementById('btn-cozy-game'),
       btnNewGame: document.getElementById('btn-new-game'),
       overlayModal: document.getElementById('overlay-modal'),
       overlayModalCard: document.getElementById('overlay-modal-card'),
@@ -53,6 +58,7 @@ export class GameUI {
 
     this.toastTimer = 0;
     this.lastRenderSig = '';
+    this.lastInspectorSig = '';
     this.bindEvents();
     this.syncTitleButtons();
     this.syncMuteIcon();
@@ -86,7 +92,11 @@ export class GameUI {
     this.el.btnBuildClose.addEventListener('click', (e) => {
       stop(e);
       this.state.buildMode = false;
+      this.state.movingBuildingId = null;
     });
+
+    this.el.inspectorCard.addEventListener('pointerdown', stop);
+    this.el.inspectorCard.addEventListener('click', stop);
 
     this.el.btnUpgrades.addEventListener('click', (e) => {
       stop(e);
@@ -112,6 +122,11 @@ export class GameUI {
       this.engine.startNight();
     });
 
+    this.el.btnPauseDay.addEventListener('click', (e) => {
+      stop(e);
+      this.engine.toggleDayPause();
+    });
+
     this.el.btnRaid.addEventListener('click', (e) => {
       stop(e);
       this.showRaidMapModal();
@@ -125,6 +140,11 @@ export class GameUI {
     this.el.btnMerchant.addEventListener('click', (e) => {
       stop(e);
       this.showMerchantModal();
+    });
+
+    this.el.btnSquad.addEventListener('click', (e) => {
+      stop(e);
+      this.engine.cycleSquadMode();
     });
 
     this.el.btnReturn.addEventListener('click', (e) => {
@@ -141,6 +161,10 @@ export class GameUI {
       this.cb.onBeginOrContinue();
     });
 
+    this.el.btnCozyGame.addEventListener('click', () => {
+      this.cb.onCozyVillage();
+    });
+
     this.el.btnNewGame.addEventListener('click', () => {
       this.cb.onNewVillage();
     });
@@ -154,6 +178,21 @@ export class GameUI {
     const hasSave = hasSavedGame();
     this.el.btnStartGame.textContent = hasSave ? 'Continue Village' : 'Begin Village';
     this.el.btnNewGame.hidden = !hasSave;
+
+    const rec = loadRecords();
+    const anyRecord =
+      rec.bestNight > 0 || rec.totalRaidsWon > 0 || rec.totalGoblins > 0 || rec.campsCleared > 0;
+    if (anyRecord && this.el.titleRecords) {
+      this.el.titleRecords.hidden = false;
+      this.el.titleRecords.innerHTML = `
+        <div class="record-chip"><strong>${rec.bestNight}</strong><span>Best Night</span></div>
+        <div class="record-chip"><strong>${rec.campsCleared}/5</strong><span>Camps</span></div>
+        <div class="record-chip"><strong>${rec.totalRaidsWon}</strong><span>Raids Won</span></div>
+        <div class="record-chip"><strong>${rec.totalGoblins}</strong><span>Slain</span></div>
+      `;
+    } else if (this.el.titleRecords) {
+      this.el.titleRecords.hidden = true;
+    }
   }
 
   hideTitle() {
@@ -166,6 +205,10 @@ export class GameUI {
       return;
     }
     this.state.buildMode = !this.state.buildMode;
+    this.state.selectedBuildingId = null;
+    if (!this.state.buildMode) {
+      this.state.movingBuildingId = null;
+    }
     if (this.state.buildMode && !this.engine.getVillageStorehouse()) {
       this.state.selectedBuild = 'storehouse';
     } else if (this.state.buildMode && this.state.selectedBuild === 'storehouse' && this.engine.getVillageStorehouse()) {
@@ -185,6 +228,8 @@ export class GameUI {
     const willOpen = this.el.drawerUpgrades.hidden;
     if (willOpen) {
       this.state.buildMode = false;
+      this.state.selectedBuildingId = null;
+      this.state.movingBuildingId = null;
       this.renderUpgradesList();
     }
     this.el.drawerUpgrades.hidden = !willOpen;
@@ -317,8 +362,8 @@ export class GameUI {
         <li><b>Move:</b> WASD / Arrow keys, or drag the bottom-left touch stick.</li>
         <li><b>Mine &amp; Cleave:</b> Hold Space, left-click, or hold <b>MINE / SWING</b> near trees, rocks, Iron veins, chests, or goblins. Every 3rd combat swing triggers a 360° <b>Spin Cleave</b>!</li>
         <li><b>Dash &amp; Bow:</b> Press <b>Shift</b> (💨) to Dash dodge, and <b>C</b> / Right-Click (🏹) to fire Bow arrows.</li>
-        <li><b>Build &amp; Trade:</b> Tap <b>Build (B)</b> to place walls, gates, traps, mills, barracks, &amp; turrets. On Day 2+, tap <b>Trade</b> to barter with the Traveling Merchant!</li>
-        <li><b>Raid:</b> Tap <b>Raid (R)</b> during Daylight to smash the Goblin Camp Vault and spend Loot in <b>Upgrades (U)</b>.</li>
+        <li><b>Build &amp; Trade:</b> Tap <b>Build (B)</b> to place walls, gates, traps, mills, barracks, &amp; turrets (drag to paint Walls/Traps). Click any built structure to inspect, move, repair, or set Tower/Mortar targeting.</li>
+        <li><b>Squad &amp; Raid:</b> Press <b>T</b> (or tap Squad pill) to rally Barracks allies (Guard / Follow / Charge). Press <b>P</b> to Pause/Resume the Day timer. Tap <b>Raid (R)</b> to smash Goblin Vaults and spend Loot in <b>Upgrades (U)</b>.</li>
       </ul>
       <button id="help-ok" class="btn-hero" type="button">Back to Game</button>
     `;
@@ -373,6 +418,8 @@ export class GameUI {
   showQuestsModal() {
     if (this.state.mode === 'TITLE' || this.state.mode === 'GAME_OVER') return;
     this.state.buildMode = false;
+    this.state.selectedBuildingId = null;
+    this.state.movingBuildingId = null;
     const claimed = this.state.claimedQuests || [];
     const rows = QUESTS.map((q) => {
       const isClaimed = claimed.includes(q.id);
@@ -527,11 +574,116 @@ export class GameUI {
       this.el.drawerUpgrades.hidden = true;
       return true;
     }
+    if (this.state.movingBuildingId) {
+      this.state.movingBuildingId = null;
+      this.state.buildMode = false;
+      return true;
+    }
     if (this.state.buildMode) {
       this.state.buildMode = false;
       return true;
     }
+    if (this.state.selectedBuildingId) {
+      this.state.selectedBuildingId = null;
+      return true;
+    }
     return false;
+  }
+
+  renderInspector(b) {
+    const def = BUILDINGS[b.type];
+    const hpCur = Math.ceil(b.hp);
+    const upg = this.state.upgrades;
+    let statText = def.desc || '';
+    if (b.type === 'tower') {
+      const ts = getTowerStats(upg);
+      statText = `Range ${ts.range.toFixed(1)} · ${ts.damage} DMG · ${ts.fireRate.toFixed(2)}s`;
+    } else if (b.type === 'mortar') {
+      const ms = getMortarStats(upg);
+      statText = `Range ${ms.minRange.toFixed(1)}–${ms.range.toFixed(1)} · ${ms.damage} Splash DMG`;
+    } else if (b.type === 'frost') {
+      statText = `Range ${def.range.toFixed(1)} · 50% Chill Slow`;
+    } else if (b.type === 'trap') {
+      statText = b.triggered ? 'Tripped — Repair or survive till Dawn to re-arm' : `Armed · ${def.damage} AoE Snap`;
+    }
+
+    const hasTargeting = b.type === 'tower' || b.type === 'mortar';
+    const curTarget = b.targeting || 'nearest';
+    const targetHtml = hasTargeting
+      ? `<div class="insp-target-row">
+          <button type="button" class="insp-target-btn${curTarget === 'nearest' ? ' is-active' : ''}" data-target="nearest">Nearest</button>
+          <button type="button" class="insp-target-btn${curTarget === 'strongest' ? ' is-active' : ''}" data-target="strongest">Strongest</button>
+          <button type="button" class="insp-target-btn${curTarget === 'sapper' ? ' is-active' : ''}" data-target="sapper">Sappers</button>
+        </div>`
+      : '';
+
+    const inDay = this.state.phase === 'FOUNDING' || this.state.phase === 'DAY';
+    const repairCost = this.engine.getSingleRepairCost(b);
+    const needsRepair = repairCost.wood > 0 || repairCost.stone > 0;
+    const costLabel = [repairCost.wood ? `${repairCost.wood}W` : '', repairCost.stone ? `${repairCost.stone}S` : '']
+      .filter(Boolean)
+      .join('·');
+    const canAffordRepair =
+      this.state.resources.wood >= repairCost.wood && this.state.resources.stone >= repairCost.stone;
+
+    const actionsHtml = inDay
+      ? `<div class="insp-actions">
+          ${
+            needsRepair
+              ? `<button type="button" class="insp-btn insp-btn-repair" id="insp-repair" ${
+                  canAffordRepair ? '' : 'disabled'
+                }>🛠️ Repair (${costLabel})</button>`
+              : ''
+          }
+          <button type="button" class="insp-btn" id="insp-move">📦 Move</button>
+          ${
+            b.type !== 'storehouse'
+              ? '<button type="button" class="insp-btn insp-btn-danger" id="insp-demolish">💥 Demolish</button>'
+              : ''
+          }
+        </div>`
+      : '';
+
+    this.el.inspectorCard.innerHTML = `
+      <div class="insp-head">
+        <div class="insp-title">
+          <span>${def.icon}</span>
+          <span>${def.name}</span>
+          <span class="insp-hp">♥ ${hpCur}/${b.maxHp}</span>
+        </div>
+        <button type="button" class="insp-close" id="insp-close" aria-label="Close inspector">✕</button>
+      </div>
+      <div class="insp-stats">${statText}</div>
+      ${targetHtml}
+      ${actionsHtml}
+    `;
+
+    document.getElementById('insp-close').onclick = () => {
+      this.state.selectedBuildingId = null;
+    };
+    this.el.inspectorCard.querySelectorAll('[data-target]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.setBuildingTargeting(b.id, btn.dataset.target);
+      });
+    });
+    const repairBtn = document.getElementById('insp-repair');
+    if (repairBtn) {
+      repairBtn.onclick = () => {
+        this.engine.repairSingleBuilding(b.id);
+      };
+    }
+    const moveBtn = document.getElementById('insp-move');
+    if (moveBtn) {
+      moveBtn.onclick = () => {
+        this.engine.startMoveBuilding(b.id);
+      };
+    }
+    const demoBtn = document.getElementById('insp-demolish');
+    if (demoBtn) {
+      demoBtn.onclick = () => {
+        this.engine.demolishBuildingById(b.id);
+      };
+    }
   }
 
   update() {
@@ -547,8 +699,14 @@ export class GameUI {
     } else if (s.phase === 'FOUNDING') {
       this.el.phaseBadge.textContent = `DAY ${s.day} · START`;
     } else if (s.phase === 'DAY') {
-      const sec = Math.max(0, Math.ceil(s.dayTimer));
-      this.el.phaseBadge.textContent = `DAY ${s.day} · ${sec}s`;
+      if (s.cozyMode) {
+        this.el.phaseBadge.textContent = `DAY ${s.day} · COZY`;
+      } else if (s.dayPaused) {
+        this.el.phaseBadge.textContent = `DAY ${s.day} · PAUSED`;
+      } else {
+        const sec = Math.max(0, Math.ceil(s.dayTimer));
+        this.el.phaseBadge.textContent = `DAY ${s.day} · ${sec}s`;
+      }
     } else {
       const rem = s.waveQueue.length + s.goblins.length;
       this.el.phaseBadge.textContent = `NIGHT ${s.day} · ${rem} LEFT`;
@@ -562,7 +720,9 @@ export class GameUI {
     this.el.resLoot.textContent = `${s.resources.loot}`;
 
     // Objective prompt
-    if (s.mode === 'RAID') {
+    if (s.movingBuildingId) {
+      this.el.objective.textContent = 'Move Mode: Tap an empty tile to relocate building (Esc to cancel)';
+    } else if (s.mode === 'RAID') {
       this.el.objective.textContent = s.raidData?.storehouseDestroyed
         ? 'Vault smashed! Grab coins & tap Return'
         : 'Break into the camp and smash the Goblin Vault!';
@@ -589,15 +749,47 @@ export class GameUI {
     this.el.questBadge.textContent = `${claimableCount}`;
     this.el.btnRaid.hidden = !(s.mode === 'VILLAGE' && s.phase === 'DAY');
     this.el.btnNight.hidden = !(s.mode === 'VILLAGE' && s.phase === 'DAY');
+    this.el.btnPauseDay.hidden = !(s.mode === 'VILLAGE' && s.phase === 'DAY' && !s.cozyMode);
+    if (!this.el.btnPauseDay.hidden) {
+      this.el.btnPauseDay.textContent = s.dayPaused ? '▶ Resume' : '⏸ Pause';
+      this.el.btnPauseDay.classList.toggle('is-paused', !!s.dayPaused);
+    }
     this.el.btnRepair.hidden = !(inVillageDay && damagedCount > 0);
     this.el.btnMerchant.hidden = !(s.mode === 'VILLAGE' && s.phase === 'DAY' && s.merchant?.active);
+    const allyCount = s.mode === 'RAID' ? (s.raidData?.allies?.length || 0) : (s.allies?.length || 0);
+    this.el.btnSquad.hidden = !(allyCount > 0 && (s.mode === 'VILLAGE' || s.mode === 'RAID'));
+    if (!this.el.btnSquad.hidden) {
+      const sq = s.squadMode || 'guard';
+      this.el.btnSquad.textContent = sq === 'follow' ? '🏃 Follow' : sq === 'charge' ? '⚔️ Charge' : '🛡️ Guard';
+    }
     this.el.btnReturn.hidden = s.mode !== 'RAID';
 
     this.el.btnDash?.classList.toggle('is-cooling', s.player.dashCooldown > 0);
     this.el.btnBow?.classList.toggle('is-cooling', s.player.bowCooldown > 0 || s.buildMode);
 
-    this.el.drawerBuild.hidden = !(s.mode === 'VILLAGE' && s.buildMode);
+    this.el.drawerBuild.hidden = !(s.mode === 'VILLAGE' && s.buildMode && !s.movingBuildingId);
     this.el.btnPlace.hidden = !(s.mode === 'VILLAGE' && s.buildMode);
+    this.el.btnPlace.textContent = s.movingBuildingId ? 'MOVE HERE' : 'PLACE';
+
+    // Building Inspector Card
+    if (s.mode === 'VILLAGE' && s.selectedBuildingId && !s.buildMode && s.phase !== 'NIGHT') {
+      const sb = s.buildings.find((b) => b.id === s.selectedBuildingId);
+      if (sb) {
+        this.el.inspectorCard.hidden = false;
+        const inspSig = `${sb.id}:${Math.ceil(sb.hp)}:${sb.maxHp}:${sb.targeting || 'nearest'}:${!!sb.triggered}:${s.phase}:${s.resources.wood}:${s.resources.stone}:${s.upgrades.towers}:${s.upgrades.storehouse}`;
+        if (inspSig !== this.lastInspectorSig) {
+          this.lastInspectorSig = inspSig;
+          this.renderInspector(sb);
+        }
+      } else {
+        this.state.selectedBuildingId = null;
+        this.el.inspectorCard.hidden = true;
+        this.lastInspectorSig = '';
+      }
+    } else {
+      this.el.inspectorCard.hidden = true;
+      this.lastInspectorSig = '';
+    }
 
     // Dynamic action button label
     const combatMode = s.mode === 'RAID' || s.phase === 'NIGHT';

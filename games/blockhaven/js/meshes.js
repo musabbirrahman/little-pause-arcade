@@ -1,10 +1,39 @@
 import * as THREE from 'three';
 import { getTextures } from './textures.js';
 
+const geoPool = new Map();
+const matPool = new Map();
+
+function getBoxGeo(w, h, d) {
+  const key = `${w}|${h}|${d}`;
+  let geo = geoPool.get(key);
+  if (!geo) {
+    geo = new THREE.BoxGeometry(w, h, d);
+    geoPool.set(key, geo);
+  }
+  return geo;
+}
+
+function getLambertMat(matOpts = {}) {
+  const key = [
+    matOpts.color ?? '',
+    matOpts.map ? matOpts.map.uuid : '',
+    matOpts.emissive ?? '',
+    matOpts.emissiveIntensity ?? '',
+    matOpts.transparent ? 1 : 0,
+    matOpts.opacity ?? 1,
+    matOpts.side ?? '',
+  ].join('|');
+  let mat = matPool.get(key);
+  if (!mat) {
+    mat = new THREE.MeshLambertMaterial(matOpts);
+    matPool.set(key, mat);
+  }
+  return mat;
+}
+
 function box(w, h, d, matOpts) {
-  const geo = new THREE.BoxGeometry(w, h, d);
-  const mat = new THREE.MeshLambertMaterial(matOpts);
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(getBoxGeo(w, h, d), getLambertMat(matOpts));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -753,4 +782,86 @@ export function createWildChestMesh() {
   latch.position.set(0, 0.42, 0.32);
   group.add(base, lid, band, latch);
   return group;
+}
+
+export function createStoneBridgeTileMesh() {
+  const tex = getTextures();
+  const group = new THREE.Group();
+  const deck = box(1.0, 0.2, 1.0, { map: tex.wallStone });
+  deck.position.y = 0.14;
+  group.add(deck);
+  const railN = box(1.0, 0.24, 0.12, { map: tex.stone });
+  railN.position.set(0, 0.34, -0.44);
+  const railS = railN.clone();
+  railS.position.z = 0.44;
+  group.add(railN, railS);
+  return group;
+}
+
+export function createFlowerClusterMesh(variant = 0) {
+  const group = new THREE.Group();
+  const colors = [0xf7dc5c, 0xf7f5eb, 0xc394f7];
+  const col = colors[variant % colors.length];
+  const spots = [
+    [-0.18, -0.14],
+    [0.16, 0.12],
+    [-0.04, 0.22],
+  ];
+  for (const [sx, sz] of spots) {
+    const stem = new THREE.Mesh(getBoxGeo(0.05, 0.14, 0.05), getLambertMat({ color: 0x3b7a3d }));
+    stem.position.set(sx, 0.07, sz);
+    const petal = new THREE.Mesh(getBoxGeo(0.11, 0.08, 0.11), getLambertMat({ color: col }));
+    petal.position.set(sx, 0.16, sz);
+    group.add(stem, petal);
+  }
+  return group;
+}
+
+export function createReedMesh() {
+  const group = new THREE.Group();
+  for (const [rx, rz, h] of [[-0.14, -0.1, 0.48], [0.1, 0.08, 0.56], [0.0, -0.16, 0.42]]) {
+    const stalk = new THREE.Mesh(getBoxGeo(0.06, h, 0.06), getLambertMat({ color: 0x5c803c }));
+    stalk.position.set(rx, h / 2, rz);
+    const tip = new THREE.Mesh(getBoxGeo(0.08, 0.12, 0.08), getLambertMat({ color: 0x6b472b }));
+    tip.position.set(rx, h + 0.04, rz);
+    group.add(stalk, tip);
+  }
+  return group;
+}
+
+export function createCampfireMesh() {
+  const group = new THREE.Group();
+  const log1 = box(0.62, 0.12, 0.14, { color: 0x4f321c });
+  log1.position.y = 0.06;
+  log1.rotation.y = 0.7;
+  const log2 = box(0.62, 0.12, 0.14, { color: 0x5e3c22 });
+  log2.position.y = 0.06;
+  log2.rotation.y = -0.7;
+  const flame = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.36, 0.28),
+    new THREE.MeshBasicMaterial({ color: 0xff8a2b })
+  );
+  flame.position.y = 0.26;
+  const core = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.22, 0.16),
+    new THREE.MeshBasicMaterial({ color: 0xffe46b })
+  );
+  core.position.y = 0.28;
+  group.add(log1, log2, flame, core);
+  group.userData = { flame };
+  return group;
+}
+
+export function createSunMesh() {
+  return new THREE.Mesh(
+    new THREE.BoxGeometry(1.8, 1.8, 1.8),
+    new THREE.MeshBasicMaterial({ color: 0xffe066 })
+  );
+}
+
+export function createMoonMesh() {
+  return new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 1.5, 1.5),
+    new THREE.MeshBasicMaterial({ color: 0xd8e6ff })
+  );
 }

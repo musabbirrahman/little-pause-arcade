@@ -12,6 +12,7 @@ import {
   getGearStats,
   getMortarStats,
   getStorehouseMaxHp,
+  getTerrainKind,
   getTowerStats,
   getUnlockedBounds,
   getWallMaxHp,
@@ -22,9 +23,9 @@ import {
   isWaterCell,
   worldToGrid,
 } from './config.js';
-import { audio } from './audio.js';
+import { audio, vibrate } from './audio.js';
 import { computeFlowField, getNextStep } from './pathfinding.js';
-import { createRaidCamp, genId, respawnOuterNodes, saveGame } from './state.js';
+import { createRaidCamp, genId, respawnOuterNodes, saveGame, updateRecords } from './state.js';
 
 export class GameEngine {
   constructor(state, callbacks) {
@@ -150,6 +151,25 @@ export class GameEngine {
     if (!isCellUnlocked(gx, gz, this.state.upgrades.storehouse)) {
       return { ok: false, reason: 'Upgrade Fortified Hall to unlock more land!' };
     }
+
+    const movingId = this.state.movingBuildingId;
+    if (movingId) {
+      const mb = this.state.buildings.find((b) => b.id === movingId);
+      if (mb) {
+        if (mb.gx === gx && mb.gz === gz) return { ok: true };
+        const occupiedB = this.state.buildings.some((b) => b.id !== movingId && b.gx === gx && b.gz === gz);
+        const occupiedN = this.state.nodes.some((n) => n.gx === gx && n.gz === gz);
+        if (occupiedB || occupiedN) {
+          return { ok: false, reason: 'Tile is occupied' };
+        }
+        const pCell = worldToGrid(this.state.player.x, this.state.player.z);
+        if (pCell.gx === gx && pCell.gz === gz) {
+          return { ok: false, reason: 'Step aside to move here' };
+        }
+        return { ok: true };
+      }
+    }
+
     if (type === 'demolish') {
       const b = this.state.buildings.find((x) => x.gx === gx && x.gz === gz);
       if (!b) return { ok: false, reason: 'Nothing here to demolish' };
@@ -200,7 +220,64 @@ export class GameEngine {
     return { ok: true };
   }
 
-  placeBuilding(type, gx, gz) {
+  canAffordBuild(type) {
+    if (type === 'demolish' || this.state.movingBuildingId) return true;
+    const def = BUILDINGS[type];
+    if (!def) return false;
+    const hallLvl = this.state.upgrades.storehouse;
+    if ((def.reqHall || 1) > hallLvl) return false;
+    if (def.unique && this.getVillageStorehouse()) return false;
+    const existingCount = this.state.buildings.filter((b) => b.type === type).length;
+    if (existingCount >= getBuildingCap(type, hallLvl)) return false;
+    return (
+      this.state.resources.wood >= def.wood &&
+      this.state.resources.stone >= def.stone &&
+      this.state.resources.iron >= (def.iron || 0)
+    );
+  }
+
+  placeBuilding(type, gx, gz, opts = {}) {
+    if (this.state.movingBuildingId) {
+      const mb = this.state.buildings.find((b) => b.id === this.state.movingBuildingId);
+      if (!mb) {
+        this.state.movingBuildingId = null;
+      } else {
+        if (mb.gx === gx && mb.gz === gz) {
+          this.state.movingBuildingId = null;
+          this.state.buildMode = false;
+          this.cb.toast('Move cancelled');
+          return true;
+        }
+        const check = this.canPlaceAt(mb.type, gx, gz);
+        if (!check.ok) {
+          this.cb.toast(check.reason);
+          return false;
+        }
+        mb.gx = gx;
+        mb.gz = gz;
+        mb.animAge = 0;
+        const pos = gridToWorld(gx, gz);
+        if (mb.type === 'barracks') {
+          for (const a of this.state.allies || []) {
+            if (a.barracksId === mb.id) {
+              const isFoot = a.role === 'footman';
+              a.homeX = pos.x + (isFoot ? -0.8 : 0.8);
+              a.homeZ = pos.z + 0.9;
+            }
+          }
+        }
+        this.state.movingBuildingId = null;
+        this.state.buildMode = false;
+        this.state.meshDirty = true;
+        this.spawnParticles(pos.x, 0.4, pos.z, 0xe8d9b5, 8);
+        audio.placeBlock();
+        this.recomputeVillageFlow();
+        saveGame(this.state);
+        this.cb.toast(`${BUILDINGS[mb.type].name} moved!`);
+        return true;
+      }
+    }
+
     if (type === 'demolish') {
       const idx = this.state.buildings.findIndex((b) => b.gx === gx && b.gz === gz);
       if (idx === -1) {
@@ -211,6 +288,9 @@ export class GameEngine {
       if (b.type === 'storehouse') {
         this.cb.toast('Cannot demolish your Storehouse');
         return false;
+      }
+      if (this.state.selectedBuildingId === b.id) {
+        this.state.selectedBuildingId = null;
       }
       const def = BUILDINGS[b.type];
       this.state.resources.wood += Math.ceil(def.wood * 0.5);
@@ -230,7 +310,9 @@ export class GameEngine {
 
     const check = this.canPlaceAt(type, gx, gz);
     if (!check.ok) {
-      this.cb.toast(check.reason);
+      if (!opts.silentFail && (!opts.isDrag || check.reason.startsWith('Need ') || check.reason.includes('cap'))) {
+        this.cb.toast(check.reason);
+      }
       return false;
     }
 
@@ -256,11 +338,16 @@ export class GameEngine {
       aimAngle: 0,
       triggered: false,
       produceTimer: 0,
+      targeting: 'nearest',
+      animAge: 0,
+      wobble: 0,
+      smokeTimer: 0,
     });
 
     const pos = gridToWorld(gx, gz);
     this.spawnParticles(pos.x, 0.4, pos.z, 0xe8d9b5, 8);
     audio.placeBlock();
+    vibrate(10);
     this.state.meshDirty = true;
     if (type === 'barracks') this.syncBarracksAllies();
     this.recomputeVillageFlow();
@@ -272,12 +359,95 @@ export class GameEngine {
       this.state.buildMode = false;
       this.spawnWildChest();
       this.cb.toast('Storehouse built! Watch for wild Forest Chests & Night!');
-    } else {
+    } else if (!opts.isDrag) {
       this.cb.toast(`${def.name} built!`);
     }
 
     saveGame(this.state);
     return true;
+  }
+
+  getBuildingAt(gx, gz) {
+    if (this.state.mode !== 'VILLAGE') return null;
+    return this.state.buildings.find((b) => b.gx === gx && b.gz === gz) || null;
+  }
+
+  selectBuilding(buildingId) {
+    this.state.selectedBuildingId = buildingId || null;
+    if (buildingId) {
+      this.state.buildMode = false;
+      this.state.movingBuildingId = null;
+    }
+  }
+
+  setBuildingTargeting(buildingId, mode) {
+    if (!['nearest', 'strongest', 'sapper'].includes(mode)) return false;
+    const b = this.state.buildings.find((x) => x.id === buildingId);
+    if (!b) return false;
+    b.targeting = mode;
+    saveGame(this.state);
+    return true;
+  }
+
+  getSingleRepairCost(b) {
+    if (!b || (b.hp >= b.maxHp && !(b.type === 'trap' && b.triggered))) {
+      return { wood: 0, stone: 0 };
+    }
+    if (b.type === 'trap' && b.triggered && b.hp >= b.maxHp) {
+      return { wood: 1, stone: 0 };
+    }
+    const def = BUILDINGS[b.type];
+    const ratio = Math.max(0.1, (b.maxHp - b.hp) / b.maxHp);
+    const wood = def.wood > 0 ? Math.max(1, Math.ceil(def.wood * ratio * 0.4)) : 0;
+    const stone = def.stone > 0 ? Math.max(1, Math.ceil(def.stone * ratio * 0.4)) : 0;
+    return { wood, stone };
+  }
+
+  repairSingleBuilding(buildingId) {
+    if (this.state.mode !== 'VILLAGE' || this.state.phase === 'NIGHT') return false;
+    const b = this.state.buildings.find((x) => x.id === buildingId);
+    if (!b) return false;
+    const cost = this.getSingleRepairCost(b);
+    if (cost.wood === 0 && cost.stone === 0) return false;
+    if (this.state.resources.wood < cost.wood || this.state.resources.stone < cost.stone) {
+      this.cb.toast(`Need ${cost.wood}W · ${cost.stone}S to repair`);
+      return false;
+    }
+    this.state.resources.wood -= cost.wood;
+    this.state.resources.stone -= cost.stone;
+    b.hp = b.maxHp;
+    if (b.type === 'trap') b.triggered = false;
+    b.animAge = 0.5;
+    const pos = gridToWorld(b.gx, b.gz);
+    this.spawnParticles(pos.x, 0.5, pos.z, 0x76e088, 7);
+    audio.placeBlock();
+    saveGame(this.state);
+    this.cb.toast(`Repaired ${BUILDINGS[b.type].name}!`);
+    return true;
+  }
+
+  startMoveBuilding(buildingId) {
+    if (this.state.mode !== 'VILLAGE' || this.state.phase === 'NIGHT') return false;
+    const b = this.state.buildings.find((x) => x.id === buildingId);
+    if (!b) return false;
+    this.state.movingBuildingId = b.id;
+    this.state.selectedBuildingId = null;
+    this.state.buildMode = true;
+    this.state.selectedBuild = b.type;
+    this.cb.toast(`Tap an empty tile to move ${BUILDINGS[b.type].name}`);
+    return true;
+  }
+
+  cancelMoveBuilding() {
+    this.state.movingBuildingId = null;
+  }
+
+  demolishBuildingById(buildingId) {
+    const b = this.state.buildings.find((x) => x.id === buildingId);
+    if (!b || b.type === 'storehouse') return false;
+    const ok = this.placeBuilding('demolish', b.gx, b.gz);
+    if (ok) this.state.selectedBuildingId = null;
+    return ok;
   }
 
   repairAllBuildings() {
@@ -378,7 +548,7 @@ export class GameEngine {
     saveGame(this.state);
     this.cb.toast(
       key === 'storehouse'
-        ? `${cfg.name} Lv.${lvl + 1} — Territory expanded!`
+        ? `${cfg.name} Lv.${lvl + 1} — Hall fortified & building caps raised!`
         : `${cfg.name} upgraded to Lv.${lvl + 1}!`
     );
     return true;
@@ -391,6 +561,8 @@ export class GameEngine {
       return;
     }
     this.state.buildMode = false;
+    this.state.selectedBuildingId = null;
+    this.state.movingBuildingId = null;
     this.state.phase = 'NIGHT';
     this.state.goblins = [];
     this.state.wildGuards = [];
@@ -410,6 +582,7 @@ export class GameEngine {
     this.state.day += 1;
     this.state.phase = 'DAY';
     this.state.dayTimer = DAY_DURATION;
+    this.state.dayPaused = !!this.state.cozyMode;
     this.state.projectiles = [];
 
     // Dawn bonus + light building mend + re-arm traps + passive mill/quarry dawn payout
@@ -430,7 +603,7 @@ export class GameEngine {
       a.hp = a.maxHp;
     }
     this.syncBarracksAllies();
-    respawnOuterNodes(this.state, 14, 10);
+    respawnOuterNodes(this.state, 18, 14);
     this.state.merchant.active = this.state.day >= 2;
     if (!this.state.wildChest) this.spawnWildChest();
     audio.dawnChime();
@@ -452,9 +625,10 @@ export class GameEngine {
     for (let gx = b.min + 1; gx <= b.max - 1; gx++) {
       for (let gz = b.min + 1; gz <= b.max - 1; gz++) {
         if (isWaterCell(gx, gz) || isBridgeCell(gx, gz)) continue;
+        if (getTerrainKind(gx, gz) === 'path') continue;
         if (occupied.has(`${gx},${gz}`)) continue;
-        const d = Math.hypot(gx - 13.5, gz - 13.5);
-        if (d >= 5.2) cands.push({ gx, gz });
+        const d = Math.hypot(gx - 17.5, gz - 17.5);
+        if (d >= 5.5) cands.push({ gx, gz });
       }
     }
     if (cands.length === 0) return;
@@ -490,6 +664,20 @@ export class GameEngine {
     }
   }
 
+  toggleDayPause() {
+    if (this.state.mode !== 'VILLAGE' || this.state.phase !== 'DAY') return false;
+    if (this.state.cozyMode) {
+      this.cb.toast('Cozy Mode: Night only starts when you tap 🌙 Night');
+      return false;
+    }
+    this.state.dayPaused = !this.state.dayPaused;
+    saveGame(this.state);
+    this.cb.toast(
+      this.state.dayPaused ? '⏸ Daylight paused — build at your own pace' : '▶ Daylight timer resumed'
+    );
+    return this.state.dayPaused;
+  }
+
   buyMerchantOffer(offerId) {
     const offer = MERCHANT_OFFERS.find((o) => o.id === offerId);
     if (!offer || !this.state.merchant.active) return false;
@@ -521,6 +709,8 @@ export class GameEngine {
       return;
     }
     this.state.buildMode = false;
+    this.state.selectedBuildingId = null;
+    this.state.movingBuildingId = null;
     this.state.savedVillage = {
       phase: this.state.phase,
       dayTimer: this.state.dayTimer,
@@ -601,9 +791,40 @@ export class GameEngine {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      p.vy -= 9.8 * dt;
-      if (p.y < 0.08) p.y = 0.08;
+      if (p.isSmoke) {
+        p.vy += 0.35 * dt;
+      } else {
+        p.vy -= 9.8 * dt;
+        if (p.y < 0.08) p.y = 0.08;
+      }
       if (p.life <= 0) this.state.particles.splice(i, 1);
+    }
+    for (const b of this.getActiveBuildings()) {
+      if (b.animAge !== undefined && b.animAge < 1) {
+        b.animAge = Math.min(1, b.animAge + dt * 3.8);
+      }
+      if (b.wobble > 0) {
+        b.wobble = Math.max(0, b.wobble - dt);
+      }
+      if (b.hp > 0 && b.hp / b.maxHp < 0.5 && b.type !== 'trap') {
+        b.smokeTimer = (b.smokeTimer || 0) + dt;
+        if (b.smokeTimer >= 0.36) {
+          b.smokeTimer = 0;
+          const pos = gridToWorld(b.gx, b.gz);
+          this.state.particles.push({
+            x: pos.x + (Math.random() - 0.5) * 0.35,
+            y: 1.05,
+            z: pos.z + (Math.random() - 0.5) * 0.35,
+            vx: (Math.random() - 0.5) * 0.35,
+            vy: 1.15,
+            vz: (Math.random() - 0.5) * 0.35,
+            color: 0x4b5258,
+            life: 0.75,
+            maxLife: 0.75,
+            isSmoke: true,
+          });
+        }
+      }
     }
     for (const n of this.state.nodes) {
       if (n.shake > 0) n.shake = Math.max(0, n.shake - dt);
@@ -624,7 +845,7 @@ export class GameEngine {
         this.stepVillageEconomy(dt);
         this.stepDaytimeWild(dt);
       }
-      if (this.state.phase === 'DAY') {
+      if (this.state.phase === 'DAY' && !this.state.dayPaused && !this.state.cozyMode) {
         this.state.dayTimer -= dt;
         if (this.state.dayTimer <= 0) {
           this.startNight();
@@ -833,17 +1054,10 @@ export class GameEngine {
   }
 
   resolvePlayerCollisions(nx, nz) {
-    let minX = -HALF_GRID + 0.38;
-    let maxX = HALF_GRID - 0.38;
-    let minZ = -HALF_GRID + 0.38;
-    let maxZ = HALF_GRID - 0.38;
-    if (this.state.mode === 'VILLAGE') {
-      const b = getUnlockedBounds(this.state.upgrades.storehouse);
-      minX = b.min - HALF_GRID + 0.42;
-      maxX = b.max - HALF_GRID + 0.58;
-      minZ = minX;
-      maxZ = maxX;
-    }
+    const minX = -HALF_GRID + 0.38;
+    const maxX = HALF_GRID - 0.38;
+    const minZ = -HALF_GRID + 0.38;
+    const maxZ = HALF_GRID - 0.38;
     let x = Math.max(minX, Math.min(maxX, nx));
     let z = Math.max(minZ, Math.min(maxZ, nz));
     const r = PLAYER_CONFIG.radius;
@@ -890,9 +1104,10 @@ export class GameEngine {
 
   stepSheep(dt) {
     if (!this.state.sheep) return;
-    const b = getUnlockedBounds(this.state.upgrades.storehouse);
-    const minW = b.min - HALF_GRID + 1.0;
-    const maxW = b.max - HALF_GRID;
+    const minX = -11;
+    const maxX = 5.5;
+    const minZ = -11;
+    const maxZ = 11;
     for (const s of this.state.sheep) {
       const dx = s.targetX - s.x;
       const dz = s.targetZ - s.z;
@@ -901,8 +1116,8 @@ export class GameEngine {
         s.waitTimer -= dt;
         if (s.waitTimer <= 0) {
           s.waitTimer = 1.5 + Math.random() * 2.5;
-          const tx = minW + Math.random() * (maxW - minW);
-          const tz = minW + Math.random() * (maxW - minW);
+          const tx = minX + Math.random() * (maxX - minX);
+          const tz = minZ + Math.random() * (maxZ - minZ);
           const cell = worldToGrid(tx, tz);
           if (!isWaterCell(cell.gx, cell.gz)) {
             s.targetX = tx;
@@ -998,6 +1213,7 @@ export class GameEngine {
           if (Math.hypot(pos.x - pl.x, pos.z - pl.z) <= 2.55) {
             hitCleave = true;
             b.hp -= cleaveDmg;
+            b.wobble = 0.28;
             this.spawnFloatingText(pos.x, 1.6, pos.z, `CLEAVE -${cleaveDmg}`, '#ffe66e');
             for (const g of this.state.raidData.guards) g.aggro = true;
             if (b.hp <= 0) this.handleRaidBuildingDestroyed(b);
@@ -1006,6 +1222,7 @@ export class GameEngine {
       }
       this.spawnParticles(pl.x, 0.6, pl.z, 0xffdf6b, 12);
       audio.spinCleave();
+      vibrate(18);
       if (hitCleave) return;
     }
 
@@ -1054,6 +1271,7 @@ export class GameEngine {
         const pos = gridToWorld(bestB.gx, bestB.gz);
         pl.facing = Math.atan2(pos.x - pl.x, pos.z - pl.z);
         bestB.hp -= baseDmg;
+        bestB.wobble = 0.28;
         this.spawnParticles(pos.x, 0.6, pos.z, bestB.type === 'storehouse' ? 0xf2c44e : 0x7a503a, 6);
         this.spawnFloatingText(pos.x, 1.5, pos.z, `-${baseDmg}`, '#ffd46b');
         audio.hitEnemy();
@@ -1192,11 +1410,47 @@ export class GameEngine {
         this.state.raidTier = Math.max(this.state.raidTier, rd.campId + 1);
         const ironGain = rd.cfg.ironReward || 0;
         if (ironGain > 0) this.state.resources.iron += ironGain;
+        vibrate([30, 20, 45]);
         this.cb.onRaidVictory({ loot: total, iron: ironGain, campName: rd.campName, campId: rd.campId });
       }
     } else {
       this.spawnParticles(pos.x, 0.5, pos.z, 0x6b4b32, 9);
     }
+  }
+
+  pickDefenseTarget(pos, minRange, maxRange, targeting = 'nearest') {
+    let best = null;
+    let bestScore = -Infinity;
+    let bestDist = Infinity;
+
+    if (targeting === 'sapper') {
+      for (const g of this.state.goblins) {
+        if (!(g.kind === 'sapper' || g.explosive)) continue;
+        const d = Math.hypot(g.x - pos.x, g.z - pos.z);
+        if (d >= minRange && d <= maxRange && d < bestDist) {
+          bestDist = d;
+          best = g;
+        }
+      }
+      if (best) return best;
+    }
+
+    bestDist = Infinity;
+    for (const g of this.state.goblins) {
+      const d = Math.hypot(g.x - pos.x, g.z - pos.z);
+      if (d < minRange || d > maxRange) continue;
+      if (targeting === 'strongest') {
+        if (g.hp > bestScore || (g.hp === bestScore && d < bestDist)) {
+          bestScore = g.hp;
+          bestDist = d;
+          best = g;
+        }
+      } else if (d < bestDist) {
+        bestDist = d;
+        best = g;
+      }
+    }
+    return best;
   }
 
   stepVillageNight(dt) {
@@ -1241,21 +1495,13 @@ export class GameEngine {
       if (b.type === 'tower') {
         b.cooldown = Math.max(0, (b.cooldown || 0) - dt);
         const pos = gridToWorld(b.gx, b.gz);
-        let nearest = null;
-        let bestD = tStats.range;
-        for (const g of this.state.goblins) {
-          const d = Math.hypot(g.x - pos.x, g.z - pos.z);
-          if (d < bestD) {
-            bestD = d;
-            nearest = g;
-          }
-        }
-        if (nearest) {
-          b.aimAngle = Math.atan2(nearest.x - pos.x, nearest.z - pos.z);
+        const target = this.pickDefenseTarget(pos, 0, tStats.range, b.targeting || 'nearest');
+        if (target) {
+          b.aimAngle = Math.atan2(target.x - pos.x, target.z - pos.z);
           if (b.cooldown <= 0) {
             b.cooldown = tStats.fireRate;
-            const dx = nearest.x - pos.x;
-            const dz = nearest.z - pos.z;
+            const dx = target.x - pos.x;
+            const dz = target.z - pos.z;
             const len = Math.hypot(dx, dz) || 1;
             const spd = 12.5;
             this.state.projectiles.push({
@@ -1277,22 +1523,14 @@ export class GameEngine {
       } else if (b.type === 'mortar') {
         b.cooldown = Math.max(0, (b.cooldown || 0) - dt);
         const pos = gridToWorld(b.gx, b.gz);
-        let nearest = null;
-        let bestD = mStats.range;
-        for (const g of this.state.goblins) {
-          const d = Math.hypot(g.x - pos.x, g.z - pos.z);
-          if (d >= mStats.minRange && d < bestD) {
-            bestD = d;
-            nearest = g;
-          }
-        }
-        if (nearest) {
-          b.aimAngle = Math.atan2(nearest.x - pos.x, nearest.z - pos.z);
+        const target = this.pickDefenseTarget(pos, mStats.minRange, mStats.range, b.targeting || 'nearest');
+        if (target) {
+          b.aimAngle = Math.atan2(target.x - pos.x, target.z - pos.z);
           if (b.cooldown <= 0) {
             b.cooldown = mStats.fireRate;
             const flight = 0.85;
-            const dx = nearest.x - pos.x;
-            const dz = nearest.z - pos.z;
+            const dx = target.x - pos.x;
+            const dz = target.z - pos.z;
             const y0 = 1.35;
             const gAcc = 14.0;
             const vy = (0.2 - y0 + 0.5 * gAcc * flight * flight) / flight;
@@ -1373,6 +1611,12 @@ export class GameEngine {
       if (g.hitFlash > 0) g.hitFlash = Math.max(0, g.hitFlash - dt);
       if (g.attackTimer > 0) g.attackTimer = Math.max(0, g.attackTimer - dt);
       if (g.slowTimer > 0) g.slowTimer = Math.max(0, g.slowTimer - dt);
+
+      if (g.kind === 'boss') {
+        const busy = this.stepBossSpecials(g, dt, false, this.state.goblins, bMap);
+        if (this.state.mode === 'GAME_OVER') return;
+        if (busy) continue;
+      }
 
       // Goblin Archer ranged attacks
       if (g.kind === 'archer') {
@@ -1482,6 +1726,7 @@ export class GameEngine {
               const dOb = Math.hypot(obPos.x - bPos.x, obPos.z - bPos.z);
               if (ob === targetBuilding || (ob.type !== 'trap' && dOb <= 1.65)) {
                 ob.hp -= ob === targetBuilding ? g.damage : 18;
+                ob.wobble = 0.28;
                 if (ob.hp <= 0) {
                   this.handleVillageBuildingDestroyed(ob, bMap);
                   if (this.state.mode === 'GAME_OVER') return;
@@ -1495,6 +1740,7 @@ export class GameEngine {
           if (g.attackTimer <= 0) {
             g.attackTimer = g.attackRate;
             targetBuilding.hp -= g.damage;
+            targetBuilding.wobble = 0.28;
             this.spawnParticles(bPos.x, 0.5, bPos.z, 0xd4a46a, 4);
             audio.goblinHitBuilding();
             if (targetBuilding.hp <= 0) {
@@ -1551,21 +1797,171 @@ export class GameEngine {
     }
   }
 
+  cycleSquadMode() {
+    if (this.state.mode !== 'VILLAGE' && this.state.mode !== 'RAID') return null;
+    const order = ['guard', 'follow', 'charge'];
+    const cur = order.indexOf(this.state.squadMode || 'guard');
+    const next = order[(cur + 1) % order.length];
+    this.state.squadMode = next;
+    audio.rallyHorn();
+    vibrate(14);
+    const pl = this.state.player;
+    this.spawnParticles(pl.x, 0.7, pl.z, 0x62c4ff, 10);
+    saveGame(this.state);
+    const labels = {
+      guard: '🛡️ Squad: GUARD — holding Barracks & village',
+      follow: '🏃 Squad: FOLLOW — escorting you closely',
+      charge: '⚔️ Squad: CHARGE — hunting enemies across the map',
+    };
+    this.cb.toast(labels[next]);
+    return next;
+  }
+
+  stepBossSpecials(g, dt, isRaid, list, bMap = null) {
+    if (!g.warcryDone && g.hp > 0 && g.hp <= g.maxHp * 0.5) {
+      g.warcryDone = true;
+      const scale = 1 + (this.state.day - 1) * 0.12;
+      const scoutHp = Math.round(32 * scale);
+      for (const ox of [-1.1, 1.1]) {
+        let sx = Math.max(-HALF_GRID + 0.8, Math.min(HALF_GRID - 0.8, g.x + ox));
+        let sz = Math.max(-HALF_GRID + 0.8, Math.min(HALF_GRID - 0.8, g.z + 0.4));
+        const sc = worldToGrid(sx, sz);
+        if (!isRaid && isWaterCell(sc.gx, sc.gz)) {
+          sx = g.x;
+          sz = g.z;
+        }
+        list.push({
+          id: genId('g'),
+          kind: 'scout',
+          hp: scoutHp,
+          maxHp: scoutHp,
+          speed: 2.55,
+          damage: 9,
+          attackRate: 0.85,
+          loot: 2,
+          aggro: true,
+          x: sx,
+          z: sz,
+          facing: g.facing,
+          hitFlash: 0,
+          walkCycle: 0,
+          attackTimer: 0.4,
+        });
+      }
+      this.spawnParticles(g.x, 0.8, g.z, 0xff5a36, 16);
+      this.spawnFloatingText(g.x, 2.2, g.z, 'WARCRY!', '#ff7354');
+      this.state.shakeIntensity = Math.max(this.state.shakeIntensity, 0.26);
+      audio.bossWarcry();
+      vibrate([25, 25, 35]);
+      this.cb.toast(`${g.name || 'Goblin Boss'} roared a Warcry and summoned scouts!`);
+    }
+
+    if (g.slamTelegraph > 0) {
+      g.slamTelegraph = Math.max(0, g.slamTelegraph - dt);
+      if (g.slamTelegraph <= 0) {
+        const r = g.slamRadius || 2.85;
+        const sx = g.slamX;
+        const sz = g.slamZ;
+        this.spawnParticles(sx, 0.45, sz, 0xff4d2e, 20);
+        this.spawnFloatingText(sx, 1.9, sz, 'GROUND SLAM!', '#ff7354');
+        this.state.shakeIntensity = Math.max(this.state.shakeIntensity, 0.34);
+        audio.bossSlam();
+        vibrate([35, 25, 50]);
+
+        const pl = this.state.player;
+        if (Math.hypot(pl.x - sx, pl.z - sz) <= r) {
+          this.damagePlayer(Math.round(g.damage * 1.45));
+          if (isRaid && this.state.mode !== 'RAID') return true;
+        }
+
+        const allies = isRaid ? (this.state.raidData?.allies || []) : (this.state.allies || []);
+        for (let ai = allies.length - 1; ai >= 0; ai--) {
+          const a = allies[ai];
+          if (Math.hypot(a.x - sx, a.z - sz) <= r) {
+            const dmg = Math.round(g.damage * 1.1);
+            a.hp -= dmg;
+            this.spawnParticles(a.x, 0.5, a.z, 0x62b7f5, 3);
+            this.spawnFloatingText(a.x, 1.4, a.z, `-${dmg}`, '#ff8d7a');
+            if (a.hp <= 0) allies.splice(ai, 1);
+          }
+        }
+
+        if (!isRaid && bMap) {
+          for (let bi = this.state.buildings.length - 1; bi >= 0; bi--) {
+            const ob = this.state.buildings[bi];
+            if (!ob || ob.type === 'trap') continue;
+            const pos = gridToWorld(ob.gx, ob.gz);
+            if (Math.hypot(pos.x - sx, pos.z - sz) <= r) {
+              const bDmg = Math.round(g.damage * 1.2);
+              ob.hp -= bDmg;
+              ob.wobble = 0.28;
+              this.spawnParticles(pos.x, 0.5, pos.z, 0xd4a46a, 4);
+              if (ob.hp <= 0) {
+                this.handleVillageBuildingDestroyed(ob, bMap);
+                if (this.state.mode === 'GAME_OVER') return true;
+              }
+            }
+          }
+        }
+        g.slamCooldown = 6.5;
+      }
+      return true;
+    }
+
+    g.slamCooldown = (g.slamCooldown ?? 3.8) - dt;
+    if (g.slamCooldown <= 0 && (!isRaid || g.aggro)) {
+      const pl = this.state.player;
+      let triggered = Math.hypot(pl.x - g.x, pl.z - g.z) <= 3.0;
+      if (!triggered) {
+        const allies = isRaid ? (this.state.raidData?.allies || []) : (this.state.allies || []);
+        triggered = allies.some((a) => Math.hypot(a.x - g.x, a.z - g.z) <= 3.0);
+      }
+      if (!triggered && !isRaid) {
+        triggered = this.state.buildings.some((b) => {
+          if (b.type === 'trap') return false;
+          const pos = gridToWorld(b.gx, b.gz);
+          return Math.hypot(pos.x - g.x, pos.z - g.z) <= 3.0;
+        });
+      }
+      if (triggered) {
+        g.slamTelegraph = 1.0;
+        g.slamMaxTelegraph = 1.0;
+        g.slamX = g.x;
+        g.slamZ = g.z;
+        g.slamRadius = 2.85;
+        this.spawnFloatingText(g.x, 2.1, g.z, '⚠️ SLAM!', '#ffae42');
+        audio.bossWindup();
+        return true;
+      }
+    }
+    return false;
+  }
+
   stepAllies(dt) {
     const inRaid = this.state.mode === 'RAID' && this.state.raidData;
     const allies = inRaid ? this.state.raidData.allies : (this.state.allies || []);
     if (allies.length === 0) return;
 
-    const enemies = inRaid ? this.state.raidData.guards : this.state.goblins;
-    for (const a of allies) {
+    const mode = this.state.squadMode || 'guard';
+    const pl = this.state.player;
+    const enemies = inRaid
+      ? this.state.raidData.guards
+      : this.state.phase === 'NIGHT'
+      ? this.state.goblins
+      : (this.state.wildGuards || []);
+    const canFight = inRaid || this.state.phase === 'NIGHT' || mode === 'follow' || mode === 'charge';
+
+    for (let idx = 0; idx < allies.length; idx++) {
+      const a = allies[idx];
       if (a.attackTimer > 0) a.attackTimer = Math.max(0, a.attackTimer - dt);
 
       let target = null;
       let targetBuilding = null;
-      let bestD = inRaid ? 14 : 11.5;
+      let bestD = mode === 'charge' ? (inRaid ? 24 : 28) : mode === 'follow' ? (inRaid ? 9.5 : 8.0) : inRaid ? 14 : 11.5;
 
-      if (inRaid || this.state.phase === 'NIGHT') {
+      if (canFight) {
         for (const g of enemies) {
+          if (mode === 'follow' && !inRaid && Math.hypot(g.x - pl.x, g.z - pl.z) > 10) continue;
           const d = Math.hypot(g.x - a.x, g.z - a.z);
           if (d < bestD) {
             bestD = d;
@@ -1619,6 +2015,7 @@ export class GameEngine {
               }
             } else if (targetBuilding) {
               targetBuilding.hp -= a.damage;
+              targetBuilding.wobble = 0.28;
               this.spawnParticles(tx, 0.5, tz, 0x62b7f5, 4);
               this.spawnFloatingText(tx, 1.4, tz, `-${a.damage}`, '#9cd8ff');
               audio.allyAttack();
@@ -1645,6 +2042,24 @@ export class GameEngine {
             audio.allyAttack();
           }
         }
+      } else if (mode === 'follow') {
+        const ang = idx * 2.1 + 0.5;
+        const tx = pl.x + Math.cos(ang) * 1.65;
+        const tz = pl.z + Math.sin(ang) * 1.65;
+        const dx = tx - a.x;
+        const dz = tz - a.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.35) {
+          a.facing = Math.atan2(dx, dz);
+          a.walkCycle += dt;
+          const nx = a.x + (dx / d) * (a.speed * 0.95) * dt;
+          const nz = a.z + (dz / d) * (a.speed * 0.95) * dt;
+          const c = worldToGrid(nx, nz);
+          if (inRaid || !isWaterCell(c.gx, c.gz)) {
+            a.x = nx;
+            a.z = nz;
+          }
+        }
       } else if (!inRaid) {
         // Calm daytime patrol near home Barracks
         a.patrolAngle += dt * 0.6;
@@ -1669,6 +2084,9 @@ export class GameEngine {
   }
 
   handleVillageBuildingDestroyed(b, bMap) {
+    if (this.state.selectedBuildingId === b.id) {
+      this.state.selectedBuildingId = null;
+    }
     const idx = this.state.buildings.indexOf(b);
     if (idx !== -1) this.state.buildings.splice(idx, 1);
     bMap.delete(`${b.gx},${b.gz}`);
@@ -1678,6 +2096,7 @@ export class GameEngine {
 
     if (b.type === 'storehouse') {
       this.state.mode = 'GAME_OVER';
+      updateRecords(this.state);
       audio.gameOver();
       this.cb.onGameOver();
     } else {
@@ -1738,9 +2157,14 @@ export class GameEngine {
     }
 
     // Raid guards chase & fight nearest defender (hero or ally)
-    for (const g of rd.guards) {
+    for (const g of [...rd.guards]) {
       if (g.hitFlash > 0) g.hitFlash = Math.max(0, g.hitFlash - dt);
       if (g.attackTimer > 0) g.attackTimer = Math.max(0, g.attackTimer - dt);
+      if (g.kind === 'boss') {
+        const busy = this.stepBossSpecials(g, dt, true, rd.guards);
+        if (this.state.mode !== 'RAID') return;
+        if (busy) continue;
+      }
       const { best, dist } = pickTarget(g.x, g.z, 14);
       if (!best) continue;
       if (dist < 6.0) g.aggro = true;
@@ -1794,6 +2218,7 @@ export class GameEngine {
     pl.invulnTimer = 0.4;
     this.spawnFloatingText(pl.x, 1.7, pl.z, `-${amount}`, '#ff6f59');
     this.state.shakeIntensity = 0.16;
+    vibrate(22);
 
     if (pl.hp <= 0) {
       if (this.state.mode === 'RAID') {
@@ -1887,6 +2312,7 @@ export class GameEngine {
             const pos = gridToWorld(b.gx, b.gz);
             if (Math.hypot(p.x - pos.x, p.z - pos.z) < 0.6) {
               b.hp -= p.damage;
+              b.wobble = 0.28;
               this.spawnParticles(pos.x, 0.5, pos.z, 0xd4a46a, 4);
               this.state.projectiles.splice(i, 1);
               if (b.hp <= 0) {
@@ -1928,6 +2354,7 @@ export class GameEngine {
             const pos = gridToWorld(b.gx, b.gz);
             if (Math.hypot(p.x - pos.x, p.z - pos.z) < 0.65) {
               b.hp -= p.damage;
+              b.wobble = 0.28;
               this.spawnParticles(pos.x, 0.6, pos.z, 0x8ef7a2, 4);
               this.spawnFloatingText(pos.x, 1.4, pos.z, `-${p.damage}`, '#a6ffb8');
               for (const g of this.state.raidData.guards) g.aggro = true;

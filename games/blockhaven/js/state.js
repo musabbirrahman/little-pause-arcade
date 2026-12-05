@@ -4,12 +4,47 @@ import {
   PLAYER_CONFIG,
   getAxeStats,
   getRaidConfig,
+  getTerrainKind,
   isBridgeCell,
   isCellUnlocked,
   isWaterCell,
 } from './config.js';
 
-const SAVE_KEY = 'bh:save:v2';
+const SAVE_KEY = 'bh:save:v3';
+const RECORDS_KEY = 'bh:records:v1';
+
+export function loadRecords() {
+  const empty = { bestNight: 0, totalRaidsWon: 0, totalGoblins: 0, campsCleared: 0 };
+  try {
+    const raw = localStorage.getItem(RECORDS_KEY);
+    if (!raw) return empty;
+    const d = JSON.parse(raw);
+    return {
+      bestNight: d.bestNight || 0,
+      totalRaidsWon: d.totalRaidsWon || 0,
+      totalGoblins: d.totalGoblins || 0,
+      campsCleared: d.campsCleared || 0,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function updateRecords(state) {
+  const cur = loadRecords();
+  const next = {
+    bestNight: Math.max(cur.bestNight, state.nightsSurvived || 0),
+    totalRaidsWon: Math.max(cur.totalRaidsWon, state.raidsWon || 0),
+    totalGoblins: Math.max(cur.totalGoblins, state.goblinsDefeated || 0),
+    campsCleared: Math.max(cur.campsCleared, (state.clearedCamps || []).length),
+  };
+  try {
+    localStorage.setItem(RECORDS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore quota errors
+  }
+  return next;
+}
 
 let nextId = 1;
 export function genId(prefix = 'e') {
@@ -21,77 +56,101 @@ export function createInitialNodes(upgrades = { axe: 1 }) {
   const { nodeSwings } = getAxeStats(upgrades);
   const occupied = new Set();
 
-  // Keep central 4x4 around player spawn (12..15) clear
-  for (let gx = 12; gx <= 15; gx++) {
-    for (let gz = 12; gz <= 15; gz++) {
+  // Keep central 4x4 around player spawn (16..19) clear
+  for (let gx = 16; gx <= 19; gx++) {
+    for (let gz = 16; gz <= 19; gz++) {
       occupied.add(`${gx},${gz}`);
     }
   }
 
   const fixedSpots = [
-    // Close starter trees & rocks inside Lv.1 clearing (6..21)
-    { type: 'tree', gx: 11, gz: 12, variant: 0 },
-    { type: 'tree', gx: 16, gz: 12, variant: 1 },
-    { type: 'rock', gx: 11, gz: 15, variant: 0 },
-    { type: 'rock', gx: 16, gz: 15, variant: 1 },
-    { type: 'tree', gx: 13, gz: 10, variant: 0 },
-    { type: 'rock', gx: 14, gz: 17, variant: 0 },
-    { type: 'tree', gx: 9, gz: 11, variant: 1 },
+    // Close starter trees, rocks & iron veins inside Lv.1 clearing (9..26)
+    { type: 'tree', gx: 15, gz: 16, variant: 0 },
+    { type: 'tree', gx: 20, gz: 16, variant: 1 },
+    { type: 'rock', gx: 15, gz: 19, variant: 0 },
+    { type: 'rock', gx: 20, gz: 19, variant: 1 },
+    { type: 'tree', gx: 17, gz: 14, variant: 0 },
+    { type: 'rock', gx: 18, gz: 21, variant: 0 },
+    { type: 'tree', gx: 13, gz: 15, variant: 1 },
+    { type: 'tree', gx: 22, gz: 14, variant: 0 },
+    { type: 'rock', gx: 13, gz: 21, variant: 1 },
+    { type: 'rock', gx: 22, gz: 22, variant: 0 },
+    { type: 'tree', gx: 12, gz: 18, variant: 0 },
+    { type: 'tree', gx: 26, gz: 16, variant: 1 },
+    { type: 'rock', gx: 16, gz: 12, variant: 0 },
+    { type: 'tree', gx: 19, gz: 23, variant: 0 },
+    { type: 'rock', gx: 21, gz: 13, variant: 1 },
+    { type: 'tree', gx: 14, gz: 23, variant: 1 },
+    { type: 'tree', gx: 26, gz: 20, variant: 0 },
+    { type: 'rock', gx: 12, gz: 13, variant: 0 },
+    { type: 'tree', gx: 10, gz: 10, variant: 0 },
+    { type: 'rock', gx: 10, gz: 24, variant: 1 },
+    { type: 'tree', gx: 26, gz: 11, variant: 1 },
+    { type: 'rock', gx: 26, gz: 24, variant: 0 },
     { type: 'tree', gx: 18, gz: 10, variant: 0 },
-    { type: 'rock', gx: 9, gz: 17, variant: 1 },
-    { type: 'rock', gx: 18, gz: 18, variant: 0 },
-    { type: 'tree', gx: 8, gz: 14, variant: 0 },
-    { type: 'tree', gx: 21, gz: 13, variant: 1 },
-    { type: 'rock', gx: 12, gz: 8, variant: 0 },
-    { type: 'tree', gx: 15, gz: 19, variant: 0 },
-    { type: 'rock', gx: 17, gz: 9, variant: 1 },
-    { type: 'tree', gx: 10, gz: 19, variant: 1 },
-    { type: 'tree', gx: 21, gz: 16, variant: 0 },
-    { type: 'rock', gx: 8, gz: 9, variant: 0 },
-    { type: 'tree', gx: 7, gz: 7, variant: 0 },
-    { type: 'rock', gx: 7, gz: 20, variant: 1 },
-    { type: 'tree', gx: 21, gz: 8, variant: 1 },
-    { type: 'rock', gx: 21, gz: 20, variant: 0 },
-    { type: 'tree', gx: 14, gz: 7, variant: 0 },
-    { type: 'rock', gx: 10, gz: 7, variant: 1 },
-    { type: 'tree', gx: 17, gz: 20, variant: 1 },
-    { type: 'rock', gx: 13, gz: 20, variant: 0 },
-    { type: 'tree', gx: 7, gz: 12, variant: 1 },
-    { type: 'rock', gx: 18, gz: 14, variant: 0 },
-    // Outer territory groves & quarry deposits (revealed as Storehouse expands)
-    { type: 'tree', gx: 4, gz: 5, variant: 0 },
-    { type: 'tree', gx: 3, gz: 10, variant: 1 },
-    { type: 'rock', gx: 4, gz: 16, variant: 0 },
-    { type: 'tree', gx: 3, gz: 22, variant: 0 },
-    { type: 'rock', gx: 9, gz: 3, variant: 1 },
-    { type: 'tree', gx: 15, gz: 3, variant: 0 },
-    { type: 'rock', gx: 22, gz: 4, variant: 0 },
-    { type: 'tree', gx: 24, gz: 9, variant: 1 },
-    { type: 'rock', gx: 25, gz: 15, variant: 0 },
-    { type: 'tree', gx: 24, gz: 21, variant: 0 },
-    { type: 'rock', gx: 17, gz: 24, variant: 1 },
+    { type: 'rock', gx: 14, gz: 10, variant: 1 },
+    { type: 'tree', gx: 21, gz: 24, variant: 1 },
+    { type: 'rock', gx: 17, gz: 25, variant: 0 },
+    { type: 'tree', gx: 10, gz: 16, variant: 1 },
+    { type: 'rock', gx: 22, gz: 20, variant: 0 },
     { type: 'tree', gx: 11, gz: 25, variant: 0 },
-    { type: 'rock', gx: 5, gz: 24, variant: 0 },
-    { type: 'tree', gx: 1, gz: 14, variant: 1 },
-    { type: 'rock', gx: 26, gz: 6, variant: 1 },
-    { type: 'tree', gx: 26, gz: 25, variant: 0 },
-    { type: 'rock', gx: 2, gz: 2, variant: 0 },
-    { type: 'tree', gx: 2, gz: 26, variant: 1 },
-    // Iron ore veins (4 inside Lv.1 clearing + 6 in outer territory)
-    { type: 'iron', gx: 7, gz: 16, variant: 0 },
-    { type: 'iron', gx: 18, gz: 7, variant: 1 },
-    { type: 'iron', gx: 21, gz: 11, variant: 0 },
-    { type: 'iron', gx: 8, gz: 20, variant: 1 },
-    { type: 'iron', gx: 4, gz: 8, variant: 0 },
-    { type: 'iron', gx: 23, gz: 6, variant: 1 },
-    { type: 'iron', gx: 25, gz: 18, variant: 0 },
-    { type: 'iron', gx: 19, gz: 24, variant: 1 },
-    { type: 'iron', gx: 3, gz: 20, variant: 0 },
-    { type: 'iron', gx: 13, gz: 2, variant: 1 },
+    { type: 'rock', gx: 26, gz: 22, variant: 1 },
+    // Lv.1 Iron veins
+    { type: 'iron', gx: 11, gz: 22, variant: 0 },
+    { type: 'iron', gx: 22, gz: 11, variant: 1 },
+    { type: 'iron', gx: 11, gz: 13, variant: 0 },
+    { type: 'iron', gx: 26, gz: 14, variant: 1 },
+    { type: 'iron', gx: 14, gz: 25, variant: 0 },
+    // Outer territory Western Pine Grove, Quarry Plateaus & Eastern Meadows (Lv.2..Lv.4)
+    { type: 'tree', gx: 6, gz: 14, variant: 0 },
+    { type: 'tree', gx: 5, gz: 18, variant: 1 },
+    { type: 'tree', gx: 7, gz: 21, variant: 0 },
+    { type: 'tree', gx: 3, gz: 12, variant: 1 },
+    { type: 'tree', gx: 2, gz: 17, variant: 0 },
+    { type: 'tree', gx: 4, gz: 22, variant: 1 },
+    { type: 'tree', gx: 12, gz: 6, variant: 0 },
+    { type: 'tree', gx: 16, gz: 4, variant: 1 },
+    { type: 'tree', gx: 21, gz: 6, variant: 0 },
+    { type: 'tree', gx: 29, gz: 8, variant: 1 },
+    { type: 'tree', gx: 31, gz: 13, variant: 0 },
+    { type: 'tree', gx: 30, gz: 20, variant: 1 },
+    { type: 'tree', gx: 32, gz: 27, variant: 0 },
+    { type: 'tree', gx: 28, gz: 31, variant: 1 },
+    { type: 'tree', gx: 20, gz: 30, variant: 0 },
+    { type: 'tree', gx: 14, gz: 32, variant: 1 },
+    { type: 'tree', gx: 2, gz: 31, variant: 0 },
+    { type: 'tree', gx: 33, gz: 4, variant: 1 },
+    // Outer Quarry Rocks
+    { type: 'rock', gx: 6, gz: 27, variant: 0 },
+    { type: 'rock', gx: 8, gz: 29, variant: 1 },
+    { type: 'rock', gx: 4, gz: 28, variant: 0 },
+    { type: 'rock', gx: 9, gz: 32, variant: 1 },
+    { type: 'rock', gx: 6, gz: 7, variant: 0 },
+    { type: 'rock', gx: 8, gz: 4, variant: 1 },
+    { type: 'rock', gx: 4, gz: 8, variant: 0 },
+    { type: 'rock', gx: 3, gz: 4, variant: 1 },
+    { type: 'rock', gx: 28, gz: 12, variant: 0 },
+    { type: 'rock', gx: 31, gz: 17, variant: 1 },
+    { type: 'rock', gx: 29, gz: 24, variant: 0 },
+    { type: 'rock', gx: 22, gz: 29, variant: 1 },
+    { type: 'rock', gx: 16, gz: 29, variant: 0 },
+    { type: 'rock', gx: 33, gz: 31, variant: 1 },
+    // Outer Iron Ore Veins
+    { type: 'iron', gx: 7, gz: 25, variant: 0 },
+    { type: 'iron', gx: 5, gz: 30, variant: 1 },
+    { type: 'iron', gx: 9, gz: 6, variant: 0 },
+    { type: 'iron', gx: 4, gz: 5, variant: 1 },
+    { type: 'iron', gx: 29, gz: 6, variant: 0 },
+    { type: 'iron', gx: 32, gz: 15, variant: 1 },
+    { type: 'iron', gx: 30, gz: 27, variant: 0 },
+    { type: 'iron', gx: 23, gz: 32, variant: 1 },
+    { type: 'iron', gx: 12, gz: 29, variant: 0 },
+    { type: 'iron', gx: 2, gz: 25, variant: 1 },
   ];
 
   for (const spot of fixedSpots) {
     if (isWaterCell(spot.gx, spot.gz) || isBridgeCell(spot.gx, spot.gz)) continue;
+    if (getTerrainKind(spot.gx, spot.gz) === 'path') continue;
     const key = `${spot.gx},${spot.gz}`;
     if (occupied.has(key)) continue;
     occupied.add(key);
@@ -110,7 +169,7 @@ export function createInitialNodes(upgrades = { axe: 1 }) {
   return nodes;
 }
 
-export function respawnOuterNodes(state, targetTrees = 14, targetRocks = 10) {
+export function respawnOuterNodes(state, targetTrees = 18, targetRocks = 14) {
   const { nodeSwings } = getAxeStats(state.upgrades);
   const occupied = new Set();
   for (const b of state.buildings) occupied.add(`${b.gx},${b.gz}`);
@@ -122,9 +181,10 @@ export function respawnOuterNodes(state, targetTrees = 14, targetRocks = 10) {
   const candidates = [];
   for (let gx = 1; gx < GRID_SIZE - 1; gx++) {
     for (let gz = 1; gz < GRID_SIZE - 1; gz++) {
-      if (gx >= 12 && gx <= 15 && gz >= 12 && gz <= 15) continue;
+      if (gx >= 16 && gx <= 19 && gz >= 16 && gz <= 19) continue;
       if (!isCellUnlocked(gx, gz, state.upgrades.storehouse)) continue;
       if (isWaterCell(gx, gz) || isBridgeCell(gx, gz)) continue;
+      if (getTerrainKind(gx, gz) === 'path') continue;
       if (!occupied.has(`${gx},${gz}`)) candidates.push({ gx, gz });
     }
   }
@@ -160,7 +220,7 @@ export function respawnOuterNodes(state, targetTrees = 14, targetRocks = 10) {
       shake: 0,
     });
   }
-  while (countByType('iron') < 4 && idx < candidates.length) {
+  while (countByType('iron') < 6 && idx < candidates.length) {
     const c = candidates[idx++];
     state.nodes.push({
       id: genId('n'),
@@ -177,10 +237,11 @@ export function respawnOuterNodes(state, targetTrees = 14, targetRocks = 10) {
 
 export function createInitialSheep() {
   const spots = [
-    { x: -3.2, z: -2.4 },
-    { x: 2.8, z: -3.6 },
-    { x: -4.2, z: 3.1 },
-    { x: 3.4, z: 2.6 },
+    { x: -3.5, z: -2.8 },
+    { x: 2.6, z: -4.0 },
+    { x: -4.8, z: 3.2 },
+    { x: 3.2, z: 3.5 },
+    { x: -1.2, z: -5.0 },
   ];
   return spots.map((s) => ({
     id: genId('sh'),
@@ -194,12 +255,17 @@ export function createInitialSheep() {
   }));
 }
 
-export function createFreshState() {
+export function createFreshState(opts = {}) {
+  const cozyMode = !!opts.cozyMode;
   const upgrades = { walls: 1, towers: 1, axe: 1, storehouse: 1, gear: 1 };
   return {
     mode: 'TITLE', // TITLE | VILLAGE | RAID | GAME_OVER
     phase: 'FOUNDING', // FOUNDING | DAY | NIGHT
-    resources: { wood: 0, stone: 0, iron: 0, loot: 0 },
+    cozyMode,
+    dayPaused: cozyMode,
+    resources: cozyMode
+      ? { wood: 16, stone: 12, iron: 4, loot: 0 }
+      : { wood: 0, stone: 0, iron: 0, loot: 0 },
     day: 1,
     dayTimer: DAY_DURATION,
     nightsSurvived: 0,
@@ -234,12 +300,15 @@ export function createFreshState() {
     },
     buildMode: false,
     selectedBuild: 'storehouse', // storehouse | wall | tower | demolish
-    ghostTile: { gx: 13, gz: 15, valid: false },
+    ghostTile: { gx: 17, gz: 19, valid: false },
+    selectedBuildingId: null,
+    movingBuildingId: null,
+    squadMode: 'guard',
     sheep: createInitialSheep(),
     allies: [],
     wildChest: null,
     wildGuards: [],
-    merchant: { active: false, x: 4.5, z: -0.5 },
+    merchant: { active: false, x: 5.5, z: -0.5 },
     camera: { yaw: 0, zoom: 1.0 },
     territoryDirty: true,
     goblins: [],
@@ -261,12 +330,12 @@ export function createRaidCamp(campId = 1) {
   const cfg = getRaidConfig(campId);
   const buildings = [];
 
-  // Goblin Storehouse at center (13, 13) -> world (-0.5, -0.5)
+  // Goblin Storehouse at center (17, 17) -> world (-0.5, -0.5)
   buildings.push({
     id: genId('rb'),
     type: 'storehouse',
-    gx: 13,
-    gz: 13,
+    gx: 17,
+    gz: 17,
     hp: cfg.storehouseHp,
     maxHp: cfg.storehouseHp,
     cooldown: 0,
@@ -382,6 +451,9 @@ export function saveGame(state) {
     clearedCamps: state.clearedCamps || [],
     claimedQuests: state.claimedQuests || [],
     stats: state.stats || { ironMined: 0, chestsOpened: 0 },
+    squadMode: state.squadMode || 'guard',
+    cozyMode: !!state.cozyMode,
+    dayPaused: !!state.dayPaused,
     upgrades: state.upgrades,
     buildings: target.buildings.map((b) => ({
       id: b.id,
@@ -392,6 +464,7 @@ export function saveGame(state) {
       maxHp: b.maxHp,
       triggered: !!b.triggered,
       produceTimer: b.produceTimer || 0,
+      targeting: b.targeting || 'nearest',
     })),
     nodes: target.nodes.map((n) => ({
       id: n.id,
@@ -408,6 +481,7 @@ export function saveGame(state) {
   } catch {
     // ignore quota errors
   }
+  updateRecords(state);
 }
 
 export function hasSavedGame() {
@@ -451,12 +525,19 @@ export function loadSavedGame() {
       storehouse: data.upgrades?.storehouse ?? 1,
       gear: data.upgrades?.gear ?? 1,
     };
+    state.squadMode = ['guard', 'follow', 'charge'].includes(data.squadMode) ? data.squadMode : 'guard';
+    state.cozyMode = !!data.cozyMode;
+    state.dayPaused = !!data.dayPaused;
     state.merchant.active = state.phase === 'DAY' && state.day >= 2;
     state.buildings = (data.buildings || []).map((b) => ({
       ...b,
       cooldown: 0,
       triggered: !!b.triggered,
       produceTimer: b.produceTimer || 0,
+      targeting: b.targeting || 'nearest',
+      animAge: 1,
+      wobble: 0,
+      smokeTimer: 0,
     }));
     state.nodes = (data.nodes || []).map((n) => ({ ...n, shake: 0 }));
     if (!state.buildings.some((b) => b.type === 'storehouse')) {

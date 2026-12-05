@@ -300,6 +300,21 @@ button:disabled {
   color: #fff;
 }
 
+.pill-squad {
+  background: #2d5f8a;
+  color: #fff;
+}
+
+.pill-pause {
+  background: rgba(250, 246, 235, 0.96);
+  color: var(--forest);
+}
+
+.pill-pause.is-paused {
+  background: var(--gold);
+  color: #2b2108;
+}
+
 .pill-quest {
   display: inline-flex;
   align-items: center;
@@ -436,6 +451,7 @@ button:disabled {
   overflow-x: auto;
   flex: 1;
   min-width: 0;
+  padding: 2px 4px 2px 2px;
   scrollbar-width: none;
 }
 
@@ -487,11 +503,123 @@ button:disabled {
 .build-close {
   width: 30px;
   height: 30px;
+  margin-left: 2px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.2);
   color: #fff;
   font-weight: 800;
   flex: none;
+  box-shadow: -8px 0 12px rgba(30, 48, 39, 0.94);
+}
+
+/* Building Inspector Card */
+.inspector-card {
+  position: fixed;
+  left: 50%;
+  bottom: 112px;
+  transform: translateX(-50%);
+  z-index: 14;
+  width: min(350px, calc(100vw - 24px));
+  background: rgba(250, 246, 235, 0.97);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.insp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.insp-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--forest);
+}
+
+.insp-hp {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--forest-soft);
+  background: #e6eee0;
+  padding: 2px 7px;
+  border-radius: 99px;
+}
+
+.insp-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #e5ecdf;
+  color: var(--forest);
+  font-size: 12px;
+  font-weight: 800;
+  flex: none;
+}
+
+.insp-stats {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.insp-target-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.insp-target-btn {
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: #e7eee1;
+  color: var(--forest);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.insp-target-btn.is-active {
+  background: var(--forest);
+  color: #fff;
+}
+
+.insp-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.insp-btn {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: #e5ecdf;
+  color: var(--forest);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.insp-btn:disabled {
+  opacity: 0.5;
+}
+
+.insp-btn-repair {
+  background: var(--gold);
+  color: #2b2108;
+}
+
+.insp-btn-danger {
+  background: #f6dfdb;
+  color: #8f2d21;
 }
 
 /* Touch & Action Controls */
@@ -690,6 +818,47 @@ button:disabled {
   font-size: 12px;
   font-weight: 800;
   text-align: center;
+}
+
+.title-records {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.record-chip {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 4px;
+  text-align: center;
+}
+
+.record-chip strong {
+  display: block;
+  font-size: 14px;
+  color: var(--forest);
+}
+
+.record-chip span {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.btn-cozy {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #dcead8;
+  color: var(--forest);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.btn-cozy:hover {
+  background: #d0e3cb;
 }
 
 .title-actions {
@@ -899,13 +1068,13 @@ button:disabled {
   }
 
   .action-pills {
-    gap: 4px;
+    gap: 3px;
   }
 
   .pill-btn {
-    min-height: 29px;
-    padding: 4px 8px;
-    font-size: 10.5px;
+    min-height: 27px;
+    padding: 4px 7px;
+    font-size: 10px;
   }
 
   .drawer-build {
@@ -972,5 +1141,10 @@ button:disabled {
     right: 94px;
     width: auto;
     transform: none;
+  }
+
+  .inspector-card {
+    bottom: 124px;
+    padding: 9px 10px;
   }
 }

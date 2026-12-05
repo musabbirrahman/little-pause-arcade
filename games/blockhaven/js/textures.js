@@ -125,5 +125,24 @@ export function getTextures() {
       ctx.fillRect(4, 4, 1, 1);
       ctx.fillRect(11, 9, 1, 1);
     }),
+
+    sand: makePixelTexture('sand', 16, (ctx, s) => {
+      drawNoisyGrid(ctx, s, ['#dfd0a1', '#d6c695', '#e6d8aa', '#cbb988'], 15);
+    }),
+
+    quarryFloor: makePixelTexture('quarryFloor', 16, (ctx, s) => {
+      drawNoisyGrid(ctx, s, ['#767f86', '#697279', '#818a91', '#5f676e'], 16);
+    }),
+
+    stonePath: makePixelTexture('stonePath', 16, (ctx, s) => {
+      drawNoisyGrid(ctx, s, ['#6fa756', '#669d4f', '#77b05d'], 17);
+      ctx.fillStyle = '#b9b49c';
+      ctx.fillRect(2, 2, 5, 4);
+      ctx.fillRect(9, 8, 5, 5);
+      ctx.fillRect(3, 10, 4, 4);
+      ctx.fillStyle = '#9e9982';
+      ctx.fillRect(2, 5, 5, 1);
+      ctx.fillRect(9, 12, 5, 1);
+    }),
   };
 }
